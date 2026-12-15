@@ -234,6 +234,7 @@ public sealed class XxtRunner
             if (!string.IsNullOrWhiteSpace(chapterIdentity) && !resolver.LastNavigationSameChapter)
                 _processedChapterIdentities.Add(chapterIdentity);
             _recoveryGuard.Reset();
+            _answering.ResetForNextChapter();
             LogInfo("已进入下一节");
             _lastFailureUrl = null;
             _failureRetries = 0;
