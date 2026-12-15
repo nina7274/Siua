@@ -30,6 +30,9 @@ public partial class AboutViewModel : PageBase, IDisposable
     /// <summary>本地内置的版本历史：独立改版的修复记录 + 上游里程碑。</summary>
     public IReadOnlyList<VersionEntry> History { get; } =
     [
+        Entry("1.4.0.6", "2026-12-15", "自动答题默认开启",
+            "新配置及缺少该字段的旧配置默认开启 AI 自动答题。",
+            "用户手动关闭后仍保存并尊重关闭状态，不会在重启后擅自重新开启。"),
         Entry("1.4.0.5", "2026-12-15", "答题状态与章节流程职责拆分",
             "所有学习通测验统一经过同一处理入口；答题不可用时说明前序停用原因，未作答的测验不再进入换章流程。",
             "同章恢复次数由独立状态组件管理，成功换章后才重置。",

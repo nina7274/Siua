@@ -24,7 +24,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public PageNavigationService PageNavigationService { get; }
     public StartViewModel? Workbench { get; }
 
-    [ObservableProperty] private string _siuaVersion = "v1.4.0.5";
+    [ObservableProperty] private string _siuaVersion = "v1.4.0.6";
     [ObservableProperty] private PageBase? _activePage;
     public NavigationEntry[] Navigation { get; } =
     [
