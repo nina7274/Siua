@@ -2,6 +2,7 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
         <ApplicationIcon>Assets\siua.ico</ApplicationIcon>
@@ -27,11 +28,11 @@
     </PropertyGroup>
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
       <IsPublishable>True</IsPublishable>
-      <DebugType>full</DebugType>
+      <DebugType>portable</DebugType>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
       <IsPublishable>True</IsPublishable>
-      <DebugType>full</DebugType>
+      <DebugType>portable</DebugType>
     </PropertyGroup>
 
     <ItemGroup>
@@ -55,7 +56,8 @@
         <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.6" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.5-beta1" />
         <PackageReference Include="OpenAI-DotNet" Version="8.8.8" />
-        <PackageReference Include="SukiUI" Version="7.0.2-nightly20260625" />
+        <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.269" PrivateAssets="all" />
+
     </ItemGroup>
 
     <ItemGroup>

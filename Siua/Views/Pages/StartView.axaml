@@ -1,268 +1,828 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Siua.ViewModels"
              xmlns:co="using:Siua.Common"
-             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="680"
-             x:DataType="vm:StartViewModel"
-             xmlns:p="https://github.com/kikipoulet/SukiUI" 
+             xmlns:ctrl="using:Siua.Controls"
              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
-             x:Class="Siua.Views.Pages.StartView">
-    <UserControl.Resources>
-        <co:StringEqualsConverter x:Key="StringEquals"/>
-    </UserControl.Resources>
-
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="22" Spacing="14" MaxWidth="1000" HorizontalAlignment="Stretch">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="课程工作台" FontSize="25" FontWeight="SemiBold"/>
-                    <TextBlock Text="选择平台，配置本次学习任务" FontSize="13"
-                               Foreground="{DynamicResource SukiLowText}"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"
-                            Margin="12,0" VerticalAlignment="Center">
-                    <icons:MaterialIcon Kind="CheckCircle" Width="16" Height="16"
-                                        Foreground="{DynamicResource SukiPrimaryColor}"/>
-                    <TextBlock Text="{Binding PlatformAvailabilityText}" FontSize="13"
-                               Foreground="{DynamicResource SukiPrimaryColor}"/>
-                </StackPanel>
-            </Grid>
-
-            <suki:GlassCard CornerRadius="12">
-                <StackPanel Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <icons:MaterialIcon Kind="ViewDashboard" Width="19" Height="19"
-                                            Foreground="{DynamicResource SukiPrimaryColor}"/>
-                        <TextBlock Text="选择学习平台" FontSize="16" FontWeight="SemiBold"/>
-                    </StackPanel>
-
-                    <WrapPanel Orientation="Horizontal" IsEnabled="{Binding !IsRunning}">
-                        <RadioButton Classes="GigaChips" GroupName="Platform" Width="168" Height="72" Margin="0,0,8,8"
-                                     IsChecked="{Binding SelectedPlatform, Converter={StaticResource StringEquals}, ConverterParameter=学习通}">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="School" Width="24" Height="24"/>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="学习通" FontSize="15" FontWeight="SemiBold"/>
-                                    <TextBlock Text="超星学习通" FontSize="11" Opacity="0.72"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </RadioButton>
-                        <RadioButton Classes="GigaChips" GroupName="Platform" Width="168" Height="72" Margin="0,0,8,8"
-                                     IsChecked="{Binding SelectedPlatform, Converter={StaticResource StringEquals}, ConverterParameter=智慧树}">
-                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                <icons:MaterialIcon Kind="Tree" Width="24" Height="24"/>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="智慧树" FontSize="15" FontWeight="SemiBold"/>
-                                    <TextBlock Text="知到智慧树" FontSize="11" Opacity="0.72"/>
-                                </StackPanel>
-                            </StackPanel>
-                        </RadioButton>
-                    </WrapPanel>
-                </StackPanel>
-            </suki:GlassCard>
-
-            <suki:GlassCard CornerRadius="12">
-                <StackPanel Spacing="11">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <icons:MaterialIcon Kind="PlayCircle" Width="19" Height="19"
-                                            Foreground="{DynamicResource SukiPrimaryColor}"/>
-                        <TextBlock Text="开始当前平台任务" FontSize="16" FontWeight="SemiBold"/>
-                    </StackPanel>
-
-                    <Grid ColumnDefinitions="*,360" ColumnSpacing="16">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="执行课程" FontWeight="SemiBold"/>
-                            <TextBlock FontSize="12" Foreground="{DynamicResource SukiLowText}">
-                                <Run Text="选择「"/><Run Text="{Binding SelectedPlatform}"/><Run Text="」本次需要处理的课程"/>
-                            </TextBlock>
-                        </StackPanel>
-                        <ComboBox Grid.Column="1"
-                                  ItemsSource="{Binding Settings.Courses}"
-                                  SelectedItem="{Binding SelectedCourse}"
-                                  IsEnabled="{Binding !IsRunning}"
-                                  Height="34" HorizontalAlignment="Stretch"
-                                  ToolTip.Tip="{Binding SelectedCourse}"/>
-                    </Grid>
-
-                    <Separator/>
-
-                    <Grid ColumnDefinitions="*,360" ColumnSpacing="16">
-                        <StackPanel VerticalAlignment="Center" Spacing="3">
-                            <TextBlock Text="自动登录" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding AutoLoginDescription}" TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                            <CheckBox Content="启用" IsChecked="{Binding Settings.Login.Enabled, Mode=TwoWay}"
-                                      IsEnabled="{Binding CanConfigureAutoLogin}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding LoginAccounts}" SelectedItem="{Binding SelectedLoginAccount}"
-                                      IsEnabled="{Binding CanSelectLoginAccount}" PlaceholderText="选择登录账号" Height="34"
-                                      HorizontalAlignment="Stretch"/>
-                        </Grid>
-                    </Grid>
-
-                    <Separator/>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel>
-                            <TextBlock Text="启动学习" FontWeight="SemiBold"/>
-                            <TextBlock Text="使用所选课程地址开始执行自动化任务"
-                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="Flat" Height="34" MinWidth="108"
-                                Command="{Binding StartRunningCommand}"
-                                Content="{Binding RunButtonText}"
-                                p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Play}"
-                                p:ButtonExtensions.ShowProgress="{Binding IsRunning}"/>
-                    </Grid>
-                </StackPanel>
-            </suki:GlassCard>
-
-            <suki:GlassCard CornerRadius="12" IsVisible="{Binding Settings.LastSaveError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <icons:MaterialIcon Kind="Alert" Width="19" Height="19"
-                                        Foreground="#C62828"/>
-                    <TextBlock Text="{Binding Settings.LastSaveError}" FontSize="13" TextWrapping="Wrap"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-            </suki:GlassCard>
-
-            <suki:GlassCard CornerRadius="12" IsVisible="{Binding IsFirstRun}">
-                <StackPanel Spacing="8">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <icons:MaterialIcon Kind="Information" Width="19" Height="19"
-                                            Foreground="{DynamicResource SukiPrimaryColor}"/>
-                        <TextBlock Text="首次使用请看这里" FontSize="16" FontWeight="SemiBold"/>
-                    </StackPanel>
-                    <TextBlock FontSize="13" LineHeight="20" TextWrapping="Wrap"
-                               Foreground="{DynamicResource SukiLowText}">
-        1. 先在「设置 → 课程地址」添加你进入课程后的完整网址，再回到本页选择它。
-        2. 在「设置 → 账号管理」保存学习通账号，可启用自动登录；验证码仍需手动输入。
-        3. 在「设置 → AI 设置」填入你自己的 AI 接口地址、模型与密钥，答题功能依赖它。
-        4. 答题前请在「设置」页点击「安装」Pix2Text（需联网下载，仅首次），用于识别题目。
-        5. 完成以上步骤后回到本页点「启动学习」，浏览器窗口请保持打开，不要最小化。
-                    </TextBlock>
-                </StackPanel>
-            </suki:GlassCard>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-                <suki:GlassCard CornerRadius="12">
-                    <StackPanel Spacing="11">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <icons:MaterialIcon Kind="PlayCircle" Width="19" Height="19"
-                                                Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <TextBlock Text="视频策略" FontSize="16" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel><TextBlock Text="静音播放" FontWeight="SemiBold"/><TextBlock Text="播放视频时保持静音" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding Settings.IsMuted}"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel><TextBlock Text="尝试快速完成" FontWeight="SemiBold"/><TextBlock Text="允许时拉满视频进度" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding Settings.TryFinishVideo}"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="*,92">
-                            <StackPanel><TextBlock Text="播放倍速" FontWeight="SemiBold"/><TextBlock Text="建议保持平台允许范围" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <TextBox Grid.Column="1" Height="34" Text="{Binding Settings.VideoPlayRate}" TextAlignment="Center"/>
-                        </Grid>
-                    </StackPanel>
-                </suki:GlassCard>
-
-                <suki:GlassCard Grid.Column="1" CornerRadius="12">
-                    <StackPanel Spacing="11">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <icons:MaterialIcon Kind="Tune" Width="19" Height="19" Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <TextBlock Text="流程策略" FontSize="16" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel><TextBlock Text="跳过已完成任务点" FontWeight="SemiBold"/><TextBlock Text="忽略已完成的视频与文档" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <ToggleButton Grid.Column="1" Classes="Switch" IsChecked="{Binding Settings.JumpCompleted}"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="*,92">
-                            <StackPanel><TextBlock Text="弹窗等待" FontWeight="SemiBold"/><TextBlock Text="关闭提示弹窗的延时（ms）" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <TextBox Grid.Column="1" Height="34" Text="{Binding Settings.PopupTimeout}" TextAlignment="Center"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="*,92">
-                            <StackPanel><TextBlock Text="章节间隔" FontWeight="SemiBold"/><TextBlock Text="切换下一章节的延时（ms）" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <TextBox Grid.Column="1" Height="34" Text="{Binding Settings.ChapterJumpInterval}" TextAlignment="Center"/>
-                        </Grid>
-                    </StackPanel>
-                </suki:GlassCard>
-            </Grid>
-
-            <suki:GlassCard CornerRadius="12">
-                <StackPanel Spacing="11">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <icons:MaterialIcon Kind="Pencil" Width="20" Height="20" Foreground="{DynamicResource SukiPrimaryColor}"/>
-                        <TextBlock Text="答题与文字识别" FontSize="16" FontWeight="SemiBold"/>
-                    </StackPanel>
-
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel>
-                            <TextBlock Text="自动答题" FontWeight="SemiBold"/>
-                            <TextBlock Text="使用已配置的 AI 模型分析并给出答案"
-                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <ToggleButton Grid.Column="1" Classes="Switch"
-                                      IsChecked="{Binding Settings.AutoTest}"/>
-                    </Grid>
-
-                    <Separator/>
-
-                    <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel>
-                            <TextBlock Text="随机答题（智慧树测试中）" FontWeight="SemiBold"/>
-                            <TextBlock Text="无需配置 AI，随机选择答案；填空随机填汉字或数字" TextWrapping="Wrap"
-                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <ToggleButton Grid.Column="1" Classes="Switch"
-                                      IsChecked="{Binding Settings.RandomTest}"/>
-                    </Grid>
-
-                    <Separator/>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel>
-                            <TextBlock Text="听力环境（首次使用先安装）" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding SpeechEnvironmentStatus}" TextWrapping="Wrap"
-                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="Flat" Height="34" MinWidth="100"
-                                Content="安装" Command="{Binding InstallSpeechTranscriptionCommand}"
-                                p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Download}"
-                                p:ButtonExtensions.ShowProgress="{Binding IsInstallingSpeech}"/>
-                    </Grid>
-
-                    <Separator/>
-
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <StackPanel>
-                            <TextBlock Text="Pix2Text" FontWeight="SemiBold"/>
-                            <TextBlock Text="首次使用先安装运行环境，之后启动本地文字与数学公式识别服务"
-                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <Button Classes="Flat" Height="34" MinWidth="100"
-                                    Content="安装" Command="{Binding InstallPix2TextCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Download}"
-                                    p:ButtonExtensions.ShowProgress="{Binding IsInstallingPix2Text}"/>
-                            <Button Classes="Flat" Height="34" MinWidth="100"
-                                    Content="启动" Command="{Binding StartPix2TextCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Play}"
-                                    p:ButtonExtensions.ShowProgress="{Binding IsStartingPix2Text}"/>
-                            <Button Classes="Flat" Height="34" MinWidth="100"
-                                    Content="停止" Command="{Binding StopPix2TextCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Stop}"/>
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </suki:GlassCard>
+             x:Class="Siua.Views.Pages.StartView"
+             x:DataType="vm:StartViewModel">
+  <Grid Margin="32,4,32,28" RowDefinitions="Auto,*" RowSpacing="16">
+    <!-- Page Header -->
+    <ctrl:TuiPageHeader Grid.Row="0"
+                        Title="开始刷课"
+                        Subtitle="选择要刷的课程并开始任务"
+                        BadgeText="{Binding PlatformAvailabilityText}">
+      <Border Classes="tui-segments">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <Button Classes="tui-seg"
+                  Classes.active="{Binding IsTaskTab}"
+                  Content="课程任务"
+                  Command="{Binding SelectWorkspaceTabCommand}"
+                  CommandParameter="0"/>
+          <Button Classes="tui-seg"
+                  Classes.active="{Binding IsStrategyTab}"
+                  Content="执行策略"
+                  Command="{Binding SelectWorkspaceTabCommand}"
+                  CommandParameter="1"/>
+          <Button Classes="tui-seg"
+                  Classes.active="{Binding IsOverlayTab}"
+                  Content="遮罩拦截"
+                  Command="{Binding SelectWorkspaceTabCommand}"
+                  CommandParameter="2"/>
         </StackPanel>
+      </Border>
+    </ctrl:TuiPageHeader>
+
+    <!-- View 1: Course Tasks -->
+    <ScrollViewer Grid.Row="1"
+                  IsVisible="{Binding IsTaskTab}"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16" Margin="0,0,0,8">
+        <Grid ColumnDefinitions="*,332" ColumnSpacing="16">
+          <!-- Course Selection Panel -->
+          <Border Grid.Column="0" Classes="tui-panel" Padding="0">
+            <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" MinHeight="316">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="课程列表" Classes="section-title"/>
+                  <TextBlock Text="{Binding SelectionSummary}" Classes="muted"/>
+                </StackPanel>
+                <ListBox Grid.Column="1"
+                         Classes="tui-segments"
+                         ItemsSource="{Binding Platforms}"
+                         SelectedItem="{Binding SelectedPlatform}"
+                         IsEnabled="{Binding !IsRunning}"
+                         VerticalAlignment="Center"/>
+              </Grid>
+
+              <Border Grid.Row="1" Classes="tui-divider"/>
+
+              <Border Grid.Row="2" IsEnabled="{Binding !IsRunning}">
+                <Grid>
+                  <!-- Single Course List -->
+                  <ListBox IsVisible="{Binding ShowSingleCoursePicker}"
+                           Classes="tui-list"
+                           ItemsSource="{Binding CourseChoices}"
+                           SelectedItem="{Binding SelectedSingleCourseChoice}"
+                           Margin="12,8"
+                           MaxHeight="220"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="co:CourseChoice">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                          <icons:MaterialIcon Kind="LinkVariant" Width="15" Height="15"
+                                              Foreground="{DynamicResource TuiSubtle}" VerticalAlignment="Center"/>
+                          <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DisplayTitle}"
+                                       FontWeight="SemiBold"
+                                       IsVisible="{Binding HasAlias}"
+                                       TextWrapping="NoWrap"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Url}"
+                                       Classes="mono"
+                                       TextWrapping="NoWrap"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding Url}"/>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+
+                  <!-- Multi Course Checklist -->
+                  <ScrollViewer IsVisible="{Binding ShowMultiCoursePicker}"
+                                MaxHeight="220"
+                                HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding CourseChoices}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="co:CourseChoice">
+                          <StackPanel>
+                            <Border Padding="20,11">
+                              <CheckBox IsChecked="{Binding IsSelected}"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="1">
+                                  <TextBlock Text="{Binding DisplayTitle}"
+                                             FontWeight="SemiBold"
+                                             IsVisible="{Binding HasAlias}"
+                                             TextWrapping="NoWrap"
+                                             TextTrimming="CharacterEllipsis"/>
+                                  <TextBlock Text="{Binding Url}"
+                                             Classes="mono"
+                                             TextWrapping="NoWrap"
+                                             TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding Url}"/>
+                                </StackPanel>
+                              </CheckBox>
+                            </Border>
+                            <Border Classes="tui-divider"/>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+
+                  <!-- Empty Course State -->
+                  <StackPanel IsVisible="{Binding !HasConfiguredCourse}"
+                              VerticalAlignment="Center"
+                              HorizontalAlignment="Center"
+                              Spacing="10"
+                              Margin="20">
+                    <icons:MaterialIcon Kind="BookOpenPageVariantOutline"
+                                        Width="24" Height="24"
+                                        Foreground="{DynamicResource TuiSubtle}"
+                                        HorizontalAlignment="Center"/>
+                    <TextBlock Text="还没有配置课程" Classes="section-title" HorizontalAlignment="Center"/>
+                    <TextBlock Text="添加课程学习页链接后即可在此选择启动。" Classes="muted" HorizontalAlignment="Center"/>
+                    <Button Classes="tui-btn outline compact"
+                            Content="前往课程管理"
+                            Command="{Binding NavigateToCoursesCommand}"
+                            HorizontalAlignment="Center"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <Border Grid.Row="3" Classes="tui-divider"/>
+
+              <!-- Quiet Panel Footer -->
+              <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="20,11">
+                <Button Classes="tui-btn ghost compact"
+                        Content="管理课程"
+                        Command="{Binding NavigateToCoursesCommand}"
+                        HorizontalAlignment="Left"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                            IsVisible="{Binding ShowMultiCoursePicker}"
+                            IsEnabled="{Binding !IsRunning}">
+                  <Button Classes="tui-btn ghost compact" Content="全选" Command="{Binding SelectAllCoursesCommand}"/>
+                  <Button Classes="tui-btn ghost compact" Content="清空" Command="{Binding ClearCourseSelectionCommand}"/>
+                </StackPanel>
+              </Grid>
+            </Grid>
+          </Border>
+
+          <!-- Launch Configuration Panel -->
+          <Border Grid.Column="1" Classes="tui-panel" Padding="0">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+                <TextBlock Text="启动选项" Classes="section-title" VerticalAlignment="Center"/>
+                <Border Grid.Column="1" Classes="tui-badge" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StrategyModeSummary}" Classes="badge-text" FontSize="11"/>
+                </Border>
+              </Grid>
+
+              <Border Classes="tui-divider"/>
+
+              <StackPanel Margin="20,14" Spacing="10">
+                <ctrl:TuiSettingRow Title="多课同时刷" Description="同时打开多个浏览器窗口刷课">
+                  <ctrl:TuiSwitch IsChecked="{Binding Settings.MultiCourseMode}"
+                                  IsEnabled="{Binding !IsRunning}"/>
+                </ctrl:TuiSettingRow>
+                <Grid ColumnDefinitions="*,108" IsVisible="{Binding IsMultiCourseMode}">
+                  <TextBlock Text="同时运行数" VerticalAlignment="Center" Classes="muted"/>
+                  <NumericUpDown Grid.Column="1"
+                                 Value="{Binding Settings.MaxConcurrentCourses}"
+                                 Minimum="1" Maximum="8" Increment="1" FormatString="0"
+                                 IsEnabled="{Binding !IsRunning}"/>
+                </Grid>
+              </StackPanel>
+
+              <Border Classes="tui-divider"/>
+
+              <StackPanel Margin="20,14" Spacing="10">
+                <ctrl:TuiSettingRow Title="自动登录">
+                  <ctrl:TuiSwitch IsChecked="{Binding Settings.Login.Enabled}"
+                                  IsEnabled="{Binding CanConfigureAutoLogin}"/>
+                </ctrl:TuiSettingRow>
+                <ComboBox IsVisible="{Binding Settings.Login.Enabled}"
+                          ItemsSource="{Binding LoginAccounts}"
+                          SelectedItem="{Binding SelectedLoginAccount}"
+                          IsEnabled="{Binding CanSelectLoginAccount}"
+                          HorizontalAlignment="Stretch"
+                          PlaceholderText="选择登录账号"/>
+                <TextBlock Text="{Binding AutoLoginDescription}" Classes="muted" FontSize="11.5"/>
+              </StackPanel>
+
+              <Border Classes="tui-divider"/>
+
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="20,12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StrategyModeSummary}" FontSize="12.5" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding StrategyVideoSummary}" Classes="muted" FontSize="11.5"/>
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Classes="tui-btn outline compact"
+                        Content="调整"
+                        Command="{Binding SelectWorkspaceTabCommand}"
+                        CommandParameter="1"
+                        VerticalAlignment="Center"/>
+              </Grid>
+
+              <Border Classes="tui-divider"/>
+
+              <StackPanel Margin="20,14" Spacing="8">
+                <Button Classes="tui-btn primary"
+                        Classes.stop-mode="{Binding IsStopAction}"
+                        Content="{Binding RunButtonText}"
+                        Command="{Binding StartRunningCommand}"
+                        HorizontalAlignment="Stretch"/>
+                <TextBlock IsVisible="{Binding HasTaskMessage}"
+                           Text="{Binding TaskMessage}"
+                           Foreground="{DynamicResource TuiDanger}"
+                           TextWrapping="Wrap"
+                           FontSize="12"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Task Queue Panel -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+              <TextBlock Text="任务队列" Classes="section-title" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Classes="tui-badge info">
+                  <TextBlock Classes="badge-text info"><Run Text="运行 "/><Run Text="{Binding RunningTaskCount}" FontWeight="SemiBold"/></TextBlock>
+                </Border>
+                <Border Classes="tui-badge">
+                  <TextBlock Classes="badge-text"><Run Text="排队 "/><Run Text="{Binding QueuedTaskCount}" FontWeight="SemiBold"/></TextBlock>
+                </Border>
+                <Border Classes="tui-badge success">
+                  <TextBlock Classes="badge-text success"><Run Text="完成 "/><Run Text="{Binding FinishedTaskCount}" FontWeight="SemiBold"/></TextBlock>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ItemsControl ItemsSource="{Binding Tasks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="co:CourseTask">
+                  <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="20,14">
+                      <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Label}" FontWeight="SemiBold"/>
+                          <Border Classes="tui-badge">
+                            <TextBlock Text="{Binding AccountName}" Classes="badge-text" FontSize="11"/>
+                          </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding CourseUrl}"
+                                   Classes="muted mono"
+                                   TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding CourseUrl}"/>
+                      </StackPanel>
+
+                      <Border Grid.Column="1" Classes="tui-badge" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Status}" Classes="badge-text"/>
+                      </Border>
+
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Classes="tui-btn danger compact"
+                                Content="停止"
+                                Command="{Binding StopCommand}"
+                                IsVisible="{Binding !IsFinished}"/>
+                        <Button Classes="tui-btn outline compact"
+                                Content="重试"
+                                IsVisible="{Binding CanRetry}"
+                                CommandParameter="{Binding}"
+                                x:CompileBindings="False"
+                                Command="{Binding $parent[UserControl].DataContext.RetryTaskCommand}"/>
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="tui-divider"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <StackPanel IsVisible="{Binding !HasTasks}"
+                        Margin="24,24"
+                        Spacing="6"
+                        HorizontalAlignment="Center">
+              <icons:MaterialIcon Kind="PlaylistPlay" Width="26" Height="26"
+                                  Foreground="{DynamicResource TuiSubtle}" HorizontalAlignment="Center"/>
+              <TextBlock Text="任务队列为空" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+              <TextBlock Text="选择课程并点击启动后，可以在这里实时查看执行进度。" Classes="muted" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
     </ScrollViewer>
+
+    <!-- View 2: Execution Strategies -->
+    <ScrollViewer Grid.Row="1"
+                  IsVisible="{Binding IsStrategyTab}"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16" Margin="0,0,0,8">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+          <!-- Video Panel -->
+          <Border Grid.Column="0" Classes="tui-panel" Padding="0">
+            <StackPanel>
+              <TextBlock Text="视频播放" Classes="section-title" Margin="20,16,20,12"/>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="静音播放" Description="播放视频时保持标签页静音">
+                <ctrl:TuiSwitch IsChecked="{Binding Settings.IsMuted}"/>
+              </ctrl:TuiSettingRow>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="尝试快进完成" Description="允许时直接拉满视频进度">
+                <ctrl:TuiSwitch IsChecked="{Binding Settings.TryFinishVideo}"/>
+              </ctrl:TuiSettingRow>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="播放倍速" Description="建议保持平台允许范围">
+                <TextBox Width="96" Text="{Binding Settings.VideoPlayRate}" TextAlignment="Center"/>
+              </ctrl:TuiSettingRow>
+            </StackPanel>
+          </Border>
+
+          <!-- Flow Panel -->
+          <Border Grid.Column="1" Classes="tui-panel" Padding="0">
+            <StackPanel>
+              <TextBlock Text="刷课流程" Classes="section-title" Margin="20,16,20,12"/>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="跳过已完成" Description="忽略已完成的视频与文档">
+                <ctrl:TuiSwitch IsChecked="{Binding Settings.JumpCompleted}"/>
+              </ctrl:TuiSettingRow>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="弹窗延迟（ms）" Description="关闭提示弹窗的延时">
+                <TextBox Width="96" Text="{Binding Settings.PopupTimeout}" TextAlignment="Center"/>
+              </ctrl:TuiSettingRow>
+              <Border Classes="tui-divider"/>
+              <ctrl:TuiSettingRow Margin="20,14" Title="切节间隔（ms）" Description="切换下一章节的延时">
+                <TextBox Width="96" Text="{Binding Settings.ChapterJumpInterval}" TextAlignment="Center"/>
+              </ctrl:TuiSettingRow>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Answering & OCR Panel -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+              <TextBlock Text="自动答题" Classes="section-title" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="多课程任务将使用启动时的策略快照" Classes="muted" VerticalAlignment="Center"/>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="自动答题" Description="调用已配置的 AI 模型分析题干并自动填写答案">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.AutoTest}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="随机答题" Description="无需 AI 或 OCR；智慧树支持单选、多选和判断，学习通另支持随机填空">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.RandomTest}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="整页截图答题" Description="开启后一次性整页截图并批量答题；关闭时逐题处理">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.RegionScreenshot}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="英语听力音频识别" Description="{Binding ListeningTranscriptionDescription}">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.EnableListeningTranscription}"
+                              IsEnabled="{Binding IsLiveCaptionsSupported}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="Pix2Text 识图服务" Description="在独立页面管理运行环境、版本下载与服务启停">
+              <Button Classes="tui-btn outline compact"
+                      Content="管理环境"
+                      Command="{Binding NavigateToPix2TextCommand}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="音频识别服务" Description="在独立页面切换浏览器/Win11 识别方案、配置隐藏浮窗与实时测试">
+              <Button Classes="tui-btn outline compact"
+                      Content="管理方案"
+                      Command="{Binding NavigateToLiveCaptionsCommand}"/>
+            </ctrl:TuiSettingRow>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- View 3: Overlay Interceptor -->
+    <ScrollViewer Grid.Row="1"
+                  IsVisible="{Binding IsOverlayTab}"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16" Margin="0,0,0,8">
+        <!-- Strategy Panel -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="遮罩拦截" Classes="section-title"/>
+                <TextBlock Text="管理弹窗拦截规则与添加方式" Classes="muted"/>
+              </StackPanel>
+              <Border Grid.Column="1" Classes="tui-badge info" VerticalAlignment="Center">
+                <TextBlock Classes="badge-text info" FontSize="11.5">
+                  <Run Text="{Binding EnabledOverlayRuleCount}" FontWeight="SemiBold"/>
+                  <Run Text=" 条生效"/>
+                </TextBlock>
+              </Border>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="启用遮罩拦截"
+                                Description="自动处理已启用的内置与自定义弹窗规则">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.EnableOverlayInterceptor}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="自动识别遮罩"
+                                Description="报错、播放卡住或遇到未知弹窗时，自动识别并验证关闭后加入规则">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.AutoLearnOverlayOnError}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="记住手动关闭"
+                                Description="手动关掉未适配弹窗后，自动记住点击步骤，下次直接处理">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.AutoRecordManualOverlay}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="手动添加规则"
+                                Description="开启后可从运行中的浏览器扫描页面、点击拾取，或粘贴 HTML 添加规则">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.EnableBrowserOverlayAssist}"/>
+            </ctrl:TuiSettingRow>
+          </StackPanel>
+        </Border>
+
+        <ctrl:TuiBanner IsVisible="{Binding HasOverlayFeedback}"
+                        Severity="{Binding OverlayFeedbackSeverity}"
+                        Message="{Binding OverlayFeedbackMessage}"
+                        DismissCommand="{Binding DismissOverlayFeedbackCommand}"/>
+
+        <!-- Browser Assist & Manual Rule Builder Panel -->
+        <Border Classes="tui-panel"
+                Padding="0"
+                IsVisible="{Binding Settings.EnableBrowserOverlayAssist}">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="手动添加" Classes="section-title"/>
+                <TextBlock Text="从当前浏览器选取弹窗，或粘贴 HTML 代码" Classes="muted"/>
+              </StackPanel>
+              <Border Grid.Column="1" Classes="tui-segments" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsOverlayScanMode}"
+                          Content="扫描页面"
+                          Command="{Binding SelectOverlayAddModeCommand}"
+                          CommandParameter="0"/>
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsOverlayPickerMode}"
+                          Content="点击拾取"
+                          Command="{Binding SelectOverlayAddModeCommand}"
+                          CommandParameter="1"/>
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsOverlayHtmlMode}"
+                          Content="粘贴 HTML"
+                          Command="{Binding SelectOverlayAddModeCommand}"
+                          CommandParameter="2"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <StackPanel Margin="20,16" Spacing="12">
+              <ProgressBar Classes="tui-progress"
+                           IsIndeterminate="True"
+                           IsVisible="{Binding IsOverlayAssistBusy}"/>
+
+              <!-- Mode 0: Scan Active Browser Overlays -->
+              <StackPanel IsVisible="{Binding IsOverlayScanMode}" Spacing="12">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <ComboBox ItemsSource="{Binding ActiveBrowserPages}"
+                            SelectedItem="{Binding SelectedBrowserPage}"
+                            PlaceholderText="暂无运行中的浏览器页面（请先启动刷课任务）"
+                            HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ActiveBrowserPageOption">
+                        <TextBlock Text="{Binding DisplayTitle}"
+                                   TextTrimming="CharacterEllipsis"/>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Grid.Column="1"
+                          Classes="tui-btn outline compact"
+                          Command="{Binding RefreshActiveBrowserPagesCommand}"
+                          ToolTip.Tip="刷新运行中的浏览器列表">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" VerticalAlignment="Center"/>
+                      <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="2"
+                          Classes="tui-btn primary compact"
+                          Command="{Binding ScanBrowserOverlaysCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <icons:MaterialIcon Kind="Radar" Width="14" Height="14" VerticalAlignment="Center"/>
+                      <TextBlock Text="扫描页面" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <Border Classes="tui-card"
+                        Padding="14,12"
+                        IsVisible="{Binding !HasScannedOverlays}">
+                  <TextBlock Text="启动刷课打开浏览器后，点「扫描页面」即可列出当前可见弹窗（自动跳过成绩与交卷窗口）。"
+                             Classes="muted"
+                             FontSize="12"
+                             TextWrapping="Wrap"/>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding ScannedOverlays}"
+                              IsVisible="{Binding HasScannedOverlays}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ScannedOverlayItem">
+                      <Border Classes="tui-card" Padding="14,12" Margin="0,0,0,8">
+                        <StackPanel Spacing="10">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                              <Border Classes="tui-badge info" IsVisible="{Binding IsHitAtCenter}" VerticalAlignment="Center">
+                                <TextBlock Text="挡住画面" Classes="badge-text info" FontSize="11"/>
+                              </Border>
+                              <Border Classes="tui-badge success" IsVisible="{Binding IsQuizLike}" VerticalAlignment="Center">
+                                <TextBlock Text="答题弹窗" Classes="badge-text success" FontSize="11"/>
+                              </Border>
+                              <Border Classes="tui-badge" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ZIndexLabel}" Classes="badge-text" FontSize="11"/>
+                              </Border>
+                              <Border Classes="tui-badge" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding FrameHint}" Classes="badge-text" FontSize="11"/>
+                              </Border>
+                            </StackPanel>
+                          </Grid>
+
+                          <StackPanel Spacing="3">
+                            <TextBlock Text="{Binding ContainerSelector}"
+                                       Classes="mono muted"
+                                       FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding PreviewText}"
+                                       Classes="muted"
+                                       FontSize="12"
+                                       MaxLines="2"
+                                       TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis"/>
+                          </StackPanel>
+
+                          <Grid ColumnDefinitions="*,220,Auto,Auto" ColumnSpacing="8">
+                            <TextBox Text="{Binding RuleName}"
+                                     PlaceholderText="规则名称"/>
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding Actions}"
+                                      SelectedItem="{Binding SelectedAction}"
+                                      IsEnabled="{Binding HasActions}"
+                                      PlaceholderText="默认按钮"
+                                      HorizontalAlignment="Stretch">
+                              <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ScannedOverlayActionOption">
+                                  <TextBlock Text="{Binding DisplayLabel}"
+                                             TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                              </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Grid.Column="2"
+                                    Classes="tui-btn outline compact"
+                                    Content="测试并添加"
+                                    CommandParameter="{Binding}"
+                                    x:CompileBindings="False"
+                                    Command="{Binding $parent[UserControl].DataContext.TestAndAddScannedOverlayRuleCommand}"/>
+                            <Button Grid.Column="3"
+                                    Classes="tui-btn primary compact"
+                                    Content="直接添加"
+                                    CommandParameter="{Binding}"
+                                    x:CompileBindings="False"
+                                    Command="{Binding $parent[UserControl].DataContext.AddScannedOverlayRuleCommand}"/>
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- Mode 1: In-Browser Click Picker -->
+              <StackPanel IsVisible="{Binding IsOverlayPickerMode}" Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox ItemsSource="{Binding ActiveBrowserPages}"
+                            SelectedItem="{Binding SelectedBrowserPage}"
+                            PlaceholderText="暂无运行中的浏览器页面（请先启动刷课任务）"
+                            HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ActiveBrowserPageOption">
+                        <TextBlock Text="{Binding DisplayTitle}"
+                                   TextTrimming="CharacterEllipsis"/>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Grid.Column="1"
+                          Classes="tui-btn outline compact"
+                          Command="{Binding RefreshActiveBrowserPagesCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <icons:MaterialIcon Kind="Refresh" Width="14" Height="14" VerticalAlignment="Center"/>
+                      <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,132,148" ColumnSpacing="10">
+                  <TextBox Text="{Binding OverlayRuleName}"
+                           PlaceholderText="规则名称（留空自动命名）"/>
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding OverlayPlatformOptions}"
+                            SelectedItem="{Binding OverlayRulePlatform}"
+                            HorizontalAlignment="Stretch"/>
+                  <ComboBox Grid.Column="2"
+                            ItemsSource="{Binding OverlayKindOptions}"
+                            SelectedItem="{Binding OverlayRuleKindOption}"
+                            HorizontalAlignment="Stretch"/>
+                </Grid>
+
+                <Border Classes="tui-card" Padding="14,12">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="使用说明" Classes="field-label"/>
+                    <TextBlock Text="点「开始拾取」切到浏览器，普通弹窗直接点关闭按钮即可；答题弹窗先点选项、再点提交或关闭按钮。"
+                               Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="拾取时不会真正触发网页按钮，按 Esc 可随时退出。"
+                               Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Text="{Binding OverlayPickerStatusText}"
+                             Classes="muted"
+                             FontSize="12"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="tui-btn primary compact"
+                            IsVisible="{Binding !IsBrowserPickerActive}"
+                            Command="{Binding StartBrowserOverlayPickerCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="CursorDefaultClickOutline" Width="14" Height="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="开始拾取" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="tui-btn danger compact"
+                            IsVisible="{Binding IsBrowserPickerActive}"
+                            Command="{Binding CancelBrowserOverlayPickerCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="CloseCircleOutline" Width="14" Height="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="取消拾取" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+
+              <!-- Mode 2: Manual HTML Snippet -->
+              <StackPanel IsVisible="{Binding IsOverlayHtmlMode}" Spacing="12">
+                <Grid ColumnDefinitions="*,132,148" ColumnSpacing="10">
+                  <TextBox Text="{Binding OverlayRuleName}"
+                           PlaceholderText="规则名称（留空则自动命名）"/>
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding OverlayPlatformOptions}"
+                            SelectedItem="{Binding OverlayRulePlatform}"
+                            HorizontalAlignment="Stretch"/>
+                  <ComboBox Grid.Column="2"
+                            ItemsSource="{Binding OverlayKindOptions}"
+                            SelectedItem="{Binding OverlayRuleKindOption}"
+                            HorizontalAlignment="Stretch"/>
+                </Grid>
+
+                <TextBox Text="{Binding OverlayHtmlInput}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         Classes="mono"
+                         MinHeight="116"
+                         MaxHeight="190"
+                         VerticalContentAlignment="Top"
+                         PlaceholderText="粘贴遮罩或弹窗的 HTML 代码，例如：&lt;div class=&quot;el-overlay&quot;&gt;&lt;div role=&quot;dialog&quot;&gt;...&lt;button&gt;我知道了&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;"/>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Text="支持普通关闭遮罩（按钮/图标）与答题遮罩（单选/多选/提交），自动过滤动态 ID。"
+                             Classes="muted"
+                             FontSize="11.5"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="tui-btn outline compact"
+                            Content="清空"
+                            Command="{Binding ClearOverlayInputCommand}"/>
+                    <Button Classes="tui-btn primary compact"
+                            Command="{Binding ParseAndAddOverlayRuleCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <icons:MaterialIcon Kind="PlusCircleOutline" Width="14" Height="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="解析并添加" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Overlay Rules List Panel -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" Margin="20,16,20,12">
+              <TextBlock Text="遮罩规则" Classes="section-title" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Border Classes="tui-badge">
+                  <TextBlock Classes="badge-text" FontSize="11.5">
+                    <Run Text="共 "/>
+                    <Run Text="{Binding TotalOverlayRuleCount}" FontWeight="SemiBold"/>
+                    <Run Text=" 条"/>
+                  </TextBlock>
+                </Border>
+                <Border Classes="tui-badge info">
+                  <TextBlock Classes="badge-text info" FontSize="11.5">
+                    <Run Text="自定义 "/>
+                    <Run Text="{Binding CustomOverlayRuleCount}" FontWeight="SemiBold"/>
+                    <Run Text=" 条"/>
+                  </TextBlock>
+                </Border>
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ItemsControl ItemsSource="{Binding Settings.OverlayRules}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="co:OverlayRule">
+                  <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="20,14">
+                      <StackPanel Spacing="5" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                          <Border Classes="tui-badge" Classes.info="{Binding IsQuizKind}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding KindLabel}"
+                                       Classes="badge-text"
+                                       Classes.info="{Binding IsQuizKind}"
+                                       FontSize="11"/>
+                          </Border>
+                          <Border Classes="tui-badge" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Platform}" Classes="badge-text" FontSize="11"/>
+                          </Border>
+                          <Border Classes="tui-badge" Classes.success="{Binding IsAutoLearned}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SourceLabel}"
+                                       Classes="badge-text"
+                                       Classes.success="{Binding IsAutoLearned}"
+                                       FontSize="11"/>
+                          </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding SelectorSummary}"
+                                   Classes="muted mono"
+                                   FontSize="11.5"
+                                   TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding DetailTooltip}"/>
+                      </StackPanel>
+
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <ctrl:TuiSwitch IsChecked="{Binding IsEnabled}"/>
+                        <Button Classes="tui-btn ghost square"
+                                IsVisible="{Binding CanDelete}"
+                                ToolTip.Tip="删除此遮罩规则"
+                                CommandParameter="{Binding}"
+                                x:CompileBindings="False"
+                                Command="{Binding $parent[UserControl].DataContext.RemoveOverlayRuleCommand}">
+                          <icons:MaterialIcon Kind="DeleteOutline"
+                                              Width="16" Height="16"
+                                              Foreground="{DynamicResource TuiDanger}"/>
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                    <Border Classes="tui-divider"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

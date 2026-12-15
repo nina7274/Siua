@@ -12,7 +12,6 @@ namespace Siua.Core.Zhs;
 /// <summary>控制智慧树章节测试页面及其提交流程。</summary>
 public sealed class ZhsChapterTest
 {
-    private const string PartTitleSelector = "div.examPaper_partTit.mt20";
     private const string QuestionSelector = "div.examPaper_subject.mt20";
     private const string VisibleQuestionSelector = "div.examPaper_subject.mt20:visible";
     private const string SwitchButtonSelector = "div.switch-btn-box";
@@ -32,11 +31,14 @@ public sealed class ZhsChapterTest
     private readonly ILocator _locator;
 
     public bool IsStudyVideo { get; }
+    public bool UsesModernExam { get; private set; }
+    public bool IsWisdomMooc { get; private set; }
 
     public ZhsChapterTest(ILocator locator, bool studyVideo = false)
     {
         _locator = locator;
         IsStudyVideo = studyVideo;
+        UsesModernExam = studyVideo;
     }
 
     public async Task<bool> IsAvailableAsync() =>
@@ -54,33 +56,27 @@ public sealed class ZhsChapterTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // 依据课程入口域名分流；两种课程共用考试域名，不能靠考试域名决定完成规则。
+        IsWisdomMooc = !IsStudyVideo && Uri.TryCreate(coursePage.Url, UriKind.Absolute, out var courseUri) &&
+            courseUri.Host.Equals("wisdom-mooc.zhihuishu.com", StringComparison.OrdinalIgnoreCase);
 
-        IPage examPage;
-        try
-        {
-            examPage = await coursePage.Context.RunAndWaitForPageAsync(
-                async () =>
-                {
-                    await _locator.ScrollIntoViewIfNeededAsync();
-                    await _locator.ClickAsync(new LocatorClickOptions { Timeout = 15_000 });
-                },
-                new BrowserContextRunAndWaitForPageOptions { Timeout = 15_000 });
-        }
-        catch (TimeoutException)
-        {
-            examPage = coursePage;
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        await examPage.WaitForLoadStateAsync(
-            LoadState.DOMContentLoaded,
-            new PageWaitForLoadStateOptions { Timeout = 30_000 });
-        await examPage.Locator(PartTitleSelector).First.WaitForAsync(
-            new LocatorWaitForOptions
+        var examPage = await ZhsExamPageOpening.OpenAsync(coursePage,
+            async () =>
             {
-                State = WaitForSelectorState.Visible,
-                Timeout = 30_000
-            });
+                await _locator.ScrollIntoViewIfNeededAsync().WaitAsync(cancellationToken);
+                await _locator.ClickAsync(new LocatorClickOptions { Timeout = 15_000 }).WaitAsync(cancellationToken);
+            },
+            async page =>
+                await page.EvaluateAsync<bool>("() => document.readyState !== 'loading'").WaitAsync(cancellationToken) &&
+                (IsWisdomMooc
+                    ? await ZhsWisdomExamCompletion.ReadScoreStateAsync(page, cancellationToken) is not null ||
+                      await page.Locator(".examPaper_subject:visible").CountAsync().WaitAsync(cancellationToken) > 0
+                    : await page.Locator(VisibleQuestionSelector).CountAsync().WaitAsync(cancellationToken) > 0),
+            cancellationToken);
+        // 新标签最初可能是 about:blank，等最终页面稳定后再识别域名。
+        UsesModernExam = IsStudyVideo ||
+            (Uri.TryCreate(examPage.Url, UriKind.Absolute, out var examUri) &&
+             examUri.Host.Equals("onlineexamh5new.zhihuishu.com", StringComparison.OrdinalIgnoreCase));
         return examPage;
     }
 
@@ -121,7 +117,7 @@ public sealed class ZhsChapterTest
             Timeout = 15_000
         });
 
-        var question = new ZhsQuestion(container);
+        var question = new ZhsQuestion(container, UsesModernExam);
         await question.LoadAsync(cancellationToken);
         return question;
     }
@@ -134,7 +130,7 @@ public sealed class ZhsChapterTest
         var questions = new List<ZhsQuestion>(count);
         for (var index = 0; index < count; index++)
         {
-            var question = new ZhsQuestion(containers.Nth(index));
+            var question = new ZhsQuestion(containers.Nth(index), UsesModernExam);
             await question.WaitForContentAsync(cancellationToken);
             await question.LoadAsync(cancellationToken);
             questions.Add(question);
@@ -145,13 +141,16 @@ public sealed class ZhsChapterTest
     public async Task<byte[]> CaptureRegionAsync(IPage examPage, int questionCount,
         CancellationToken cancellationToken = default)
     {
-        foreach (var container in await examPage.Locator(QuestionSelector).AllAsync())
-            await new ZhsQuestion(container).WaitForContentAsync(cancellationToken);
         // 最近的共同祖先包含全卷题目，避免只截到当前分页中可见的一题。
         var region = examPage.Locator(QuestionSelector).First.Locator(
             "xpath=ancestor::*[count(.//div[contains(concat(' ', normalize-space(@class), ' '), ' examPaper_subject ') " +
             $"and contains(concat(' ', normalize-space(@class), ' '), ' mt20 ')]) = {questionCount}][1]");
-        return await ChapterRegionCapture.CaptureAsync(examPage.MainFrame, region, cancellationToken, QuestionSelector);
+        return await ChapterRegionCapture.CaptureAsync(examPage.MainFrame, region, cancellationToken,
+            QuestionSelector, async () =>
+            {
+                foreach (var container in await examPage.Locator(QuestionSelector).AllAsync())
+                    await new ZhsQuestion(container, UsesModernExam).WaitForContentAsync(cancellationToken, forScreenshot: true);
+            });
     }
 
     public async Task<bool> MoveNextOrSaveAsync(
@@ -162,7 +161,7 @@ public sealed class ZhsChapterTest
     {
         cancellationToken.ThrowIfCancellationRequested();
         var switchBox = examPage.Locator(SwitchButtonSelector).First;
-        if (!IsStudyVideo)
+        if (!UsesModernExam)
             await switchBox.WaitForAsync(new LocatorWaitForOptions
             {
                 State = WaitForSelectorState.Visible,
@@ -171,7 +170,7 @@ public sealed class ZhsChapterTest
 
         var saveButton = switchBox.Locator("button").Filter(
             new LocatorFilterOptions { HasTextRegex = SaveButtonText });
-        if (await saveButton.CountAsync() > 0 && await saveButton.First.IsVisibleAsync())
+        if (!UsesModernExam && await saveButton.CountAsync() > 0 && await saveButton.First.IsVisibleAsync())
         {
             await saveButton.First.ClickAsync();
             await Task.Delay(500, cancellationToken);
@@ -186,10 +185,10 @@ public sealed class ZhsChapterTest
             await Task.Delay(500, cancellationToken);
             if (await nextButton.CountAsync() == 0 || !await nextButton.First.IsVisibleAsync())
             {
-                var last = new ZhsQuestion(examPage.Locator(QuestionSelector).Last);
+                var last = new ZhsQuestion(examPage.Locator(QuestionSelector).Last, UsesModernExam);
                 await last.LoadAsync(cancellationToken);
                 var current = await LoadCurrentQuestionAsync(examPage, cancellationToken);
-                if (IsStudyVideo && isLastQuestion && last.Key == previousQuestionKey && current.Key == last.Key)
+                if (UsesModernExam && isLastQuestion && last.Key == previousQuestionKey && current.Key == last.Key)
                     return false;
                 throw new PlaywrightException("智慧树章节测试没有找到可见的“下一题”按钮，且未确认已到最后一题。");
             }
@@ -209,10 +208,9 @@ public sealed class ZhsChapterTest
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var submitButton = examPage
-            .Locator("div.operateBtn_box.fr.mr5 button.btnStyleXSumit")
-            .Filter(new LocatorFilterOptions { HasTextRegex = SubmitButtonText })
-            .First;
+        var submitButtons = examPage.Locator("div.operateBtn_box.fr.mr5 button.btnStyleXSumit");
+        var submitButton = (IsWisdomMooc ? submitButtons :
+            submitButtons.Filter(new LocatorFilterOptions { HasTextRegex = SubmitButtonText })).First;
         await submitButton.WaitForAsync(new LocatorWaitForOptions
         {
             State = WaitForSelectorState.Visible,
@@ -222,11 +220,15 @@ public sealed class ZhsChapterTest
 
         var timeout = Math.Max(1, popupTimeout);
         var messageBox = examPage.Locator("div.el-message-box__wrapper:visible").Last;
-        await messageBox.WaitForAsync(new LocatorWaitForOptions
+        for (var waited = 0; ; waited += 100)
         {
-            State = WaitForSelectorState.Visible,
-            Timeout = timeout
-        });
+            cancellationToken.ThrowIfCancellationRequested();
+            // 某些试卷直接显示成绩/满分窗口，不再显示二次确认。
+            if (await ReadScoreAsync(examPage, cancellationToken) is not null) return;
+            if (await messageBox.CountAsync() > 0) break;
+            if (waited >= timeout) throw new TimeoutException("提交后未出现确认窗口或成绩，无法确认提交成功。");
+            await Task.Delay(100, cancellationToken);
+        }
 
         var confirmButton = messageBox
             .Locator("div.el-message-box__btns button")
@@ -242,17 +244,50 @@ public sealed class ZhsChapterTest
 
     public async Task<string> WaitForScoreAsync(IPage examPage, CancellationToken cancellationToken = default)
     {
-        await examPage.Locator(".scoreTipBox").First.WaitForAsync(new LocatorWaitForOptions
-        { State = WaitForSelectorState.Visible, Timeout = 30_000 }).WaitAsync(cancellationToken);
-        var detail = examPage.Locator(".scoreTipBox .scoreDetail").Filter(new LocatorFilterOptions
-        { HasTextRegex = new Regex(@"\d") }).First;
-        await detail.WaitForAsync(new LocatorWaitForOptions
-        { State = WaitForSelectorState.Visible, Timeout = 10_000 }).WaitAsync(cancellationToken);
-        var score = await detail.InnerTextAsync();
-        if (string.IsNullOrWhiteSpace(score))
-            throw new InvalidOperationException("提交后成绩提示为空，请检查考试页面。");
-        return NormalizeText(score);
+        for (var attempt = 0; attempt < 120; attempt++)
+        {
+            if (await ReadScoreAsync(examPage, cancellationToken) is { } score) return score;
+            await Task.Delay(250, cancellationToken);
+        }
+        throw new TimeoutException("提交后未显示明确成绩或满分结果，请检查考试页面。");
     }
+
+    private static ILocator FullScoreDialog(IPage page) => page.Locator(".dialog-has-ai-training-btn:visible")
+        .Filter(new() { Has = page.Locator(".userinfo .desc").Filter(new() { HasText = "本章测试取得满分" }) });
+
+    public async Task<string?> ReadScoreAsync(IPage examPage, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            if (IsWisdomMooc)
+                return await ZhsWisdomExamCompletion.ReadScoreStateAsync(examPage, cancellationToken);
+            // 一次读取快照，避免 Count 与 InnerText 之间导航、随后等待旧成绩控件。
+            return await examPage.EvaluateAsync<string?>("""
+                () => {
+                    const visible = n => !!n && n.getBoundingClientRect().width > 0 &&
+                        n.getBoundingClientRect().height > 0 && getComputedStyle(n).visibility !== 'hidden';
+                    if ([...document.querySelectorAll('.dialog-has-ai-training-btn')].some(n =>
+                        visible(n) && [...n.querySelectorAll('.userinfo .desc')].some(d =>
+                            d.textContent.includes('本章测试取得满分')))) return '满分';
+                    for (const box of document.querySelectorAll('.scoreTipBox')) {
+                        if (!visible(box)) continue;
+                        for (const detail of box.querySelectorAll('.scoreDetail'))
+                            if (visible(detail) && /\d/.test(detail.innerText))
+                                return detail.innerText.replace(/\s+/g, ' ').trim();
+                    }
+                    return null;
+                }
+                """).WaitAsync(cancellationToken);
+        }
+        catch (PlaywrightException exception) when (ZhsExamPageOpening.IsNavigationInterrupted(exception))
+        {
+            return null; // 跳转中不等于无成绩或测试完成，由调用方继续等待。
+        }
+    }
+
+    public async Task<bool> IsWisdomTestCompletedAsync(IPage examPage, CancellationToken cancellationToken = default) =>
+        IsWisdomMooc && await ZhsWisdomExamCompletion.IsCompletedAsync(examPage, cancellationToken);
 
     public async Task VerifySavedAnswersAsync(IPage examPage,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool>> expected,
@@ -274,12 +309,29 @@ public sealed class ZhsChapterTest
 
     public async Task ReturnFromScoreAsync(IPage examPage, CancellationToken cancellationToken = default)
     {
-        await examPage.Locator(".scoreTipBox a[title='返回作业考试']").ClickAsync(
-            new LocatorClickOptions { Timeout = 10_000 });
+        var beforeUrl = examPage.Url;
+        var fullScore = IsWisdomMooc ? examPage.Locator(ZhsWisdomExamCompletion.FullScoreSelector) : FullScoreDialog(examPage);
+        var back = await fullScore.CountAsync() > 0
+            ? (IsWisdomMooc ? fullScore.Locator(".btns button:not(.try-btn)") :
+                fullScore.Locator(".btns button").Filter(new() { HasTextRegex = new Regex(@"^\s*返回作业考试\s*$") })).First
+            : examPage.Locator(".scoreTipBox:visible a[title='返回作业考试']").First;
+        try
+        {
+            await back.ClickAsync(new LocatorClickOptions { Timeout = 10_000 }).WaitAsync(cancellationToken);
+        }
+        catch (PlaywrightException exception) when (IsWisdomMooc && examPage.IsClosed &&
+            examPage.Context.Pages.Any(page => !page.IsClosed) && ZhsExamPageOpening.IsTargetClosed(exception))
+        {
+            // 已确认成绩并点击返回，窗口可能在 Click 回执到达前关闭。
+            cancellationToken.ThrowIfCancellationRequested();
+            return;
+        }
         for (var attempt = 0; attempt < 100; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (examPage.IsClosed) return;
+            if (examPage.IsClosed || examPage.Url != beforeUrl ||
+                (await ReadScoreAsync(examPage, cancellationToken) is null &&
+                 await examPage.Locator(".course-catalog, .chapterScrollbar").CountAsync() > 0)) return;
             await Task.Delay(100, cancellationToken);
         }
         throw new TimeoutException("已点击返回作业考试，但考试页未关闭，请检查页面提示。");
@@ -346,11 +398,13 @@ public sealed class ZhsChapterTest
 public sealed class ZhsQuestion
 {
     private readonly ILocator _container;
+    private readonly bool _studyVideo;
     private readonly List<ZhsAnswerOption> _answers = [];
 
-    public ZhsQuestion(ILocator container)
+    public ZhsQuestion(ILocator container, bool studyVideo = false)
     {
         _container = container;
+        _studyVideo = studyVideo;
     }
 
     public string Key { get; private set; } = string.Empty;
@@ -369,7 +423,7 @@ public sealed class ZhsQuestion
         Number = ZhsChapterTest.NormalizeText(
             await ZhsChapterTest.TryGetInnerTextAsync(number) ?? string.Empty);
         Key = await number.GetAttributeAsync("id") ?? Number;
-        Type = ZhsChapterTest.NormalizeText(
+        Type = _studyVideo ? string.Empty : ZhsChapterTest.NormalizeText(
             await ZhsChapterTest.TryGetInnerTextAsync(
                 _container.Locator("span.subject_type").First) ?? string.Empty);
         AllowsMultipleAnswers = Type.Contains("多选", StringComparison.Ordinal);
@@ -382,7 +436,7 @@ public sealed class ZhsQuestion
         {
             cancellationToken.ThrowIfCancellationRequested();
             var snapshot = await optionRows.EvaluateAllAsync<string>(
-                "rows => JSON.stringify(rows.map(r => [r.textContent, r.querySelector('input')?.value]))");
+                "(rows, controlsOnly) => JSON.stringify(rows.map(r => [controlsOnly ? null : r.textContent, r.querySelector('input')?.value]))", _studyVideo);
             if (snapshot != "[]" && snapshot == previousOptions && ++stableSamples >= 2)
                 break;
             if (snapshot != previousOptions) stableSamples = 0;
@@ -399,7 +453,7 @@ public sealed class ZhsQuestion
             var marker = ZhsChapterTest.NormalizeText(
                 await ZhsChapterTest.TryGetInnerTextAsync(
                     row.Locator("span.ABCase, .label span.mr10").First) ?? string.Empty).TrimEnd('.', '、', '．');
-            var text = ZhsChapterTest.NormalizeText(
+            var text = _studyVideo ? string.Empty : ZhsChapterTest.NormalizeText(
                 await ZhsChapterTest.TryGetInnerTextAsync(
                     row.Locator("div.examquestions-answer").First) ?? string.Empty);
             var input = row.Locator("input[type=radio], input[type=checkbox]").First;
@@ -415,24 +469,48 @@ public sealed class ZhsQuestion
         }
     }
 
-    public async Task WaitForContentAsync(CancellationToken cancellationToken = default)
+    public async Task WaitForContentAsync(CancellationToken cancellationToken = default, bool forScreenshot = false)
     {
-        // 某些题干由异步组件生成，HTML 空壳不能直接送给模型。
+        // 特殊渲染的题干可能没有 DOM 文字。加载时只核对结构，截图时才要求可见且布局稳定。
+        var number = string.IsNullOrEmpty(Number)
+            ? await ZhsChapterTest.TryGetInnerTextAsync(_container.Locator(".subject_num span").First) ?? "未知"
+            : Number;
+        string? previous = null;
         for (var attempt = 0; attempt < 40; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await _container.EvaluateAsync<bool>("""
-                q => {
-                    const stem = q.querySelector('.subject_describe');
-                    if (!stem) return true; // 兼容旧版题干结构
-                    const images = [...stem.querySelectorAll('img')];
-                    return (!!stem.textContent.trim() || images.length > 0 || !!stem.querySelector('canvas, svg')) &&
-                        images.every(i => i.complete && i.naturalWidth > 0);
+            var snapshot = await _container.EvaluateAsync<string?>("""
+                (q, args) => {
+                    const stem = q.querySelector('.subject_describe') ||
+                        (!args.studyVideo ? q.querySelector('.subject_stem') || q : null);
+                    const options = q.querySelector('.subject_node');
+                    const rows = options ? [...options.querySelectorAll('.nodeLab')] : [];
+                    if (!stem || !options || !rows.length ||
+                        rows.some(row => !row.querySelector('input[type=radio],input[type=checkbox]'))) return null;
+                    const ids = rows.map(row => row.querySelector('input').value);
+                    if (!args.forScreenshot) return JSON.stringify(ids);
+
+                    const visible = node => {
+                        const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
+                        return rect.width > 0 && rect.height > 0 && style.visibility === 'visible' && style.display !== 'none';
+                    };
+                    const blocks = [q, stem, options, ...rows];
+                    if (!blocks.every(visible)) return null;
+                    if ([...q.ownerDocument.querySelectorAll('.el-loading-mask,[aria-busy="true"]')].some(visible)) return null;
+                    if (q.ownerDocument.fonts?.status === 'loading') return null;
+                    const images = [...stem.querySelectorAll('img'), ...options.querySelectorAll('.examquestions-answer img')];
+                    if (images.filter(visible).some(i => !i.complete || i.naturalWidth <= 0)) return null;
+                    return JSON.stringify([ids, blocks.map(node => {
+                        const rect = node.getBoundingClientRect();
+                        return [rect.x, rect.y, rect.width, rect.height].map(value => Math.round(value * 10));
+                    })]);
                 }
-                """)) return;
+                """, new { forScreenshot, studyVideo = _studyVideo }).WaitAsync(cancellationToken);
+            if (snapshot is not null && snapshot == previous) return;
+            previous = snapshot;
             await Task.Delay(250, cancellationToken);
         }
-        throw new TimeoutException($"第 {Number} 题题干尚未加载，已停止截图答题。");
+        throw new TimeoutException($"第 {number} 题{(forScreenshot ? "题干、选项块不可见、正在加载或截图布局未稳定" : "题干或选项结构未就绪")}，已停止截图答题。");
     }
 
     public async Task ApplyAnswersAsync(IReadOnlyCollection<ZhsAnswerOption> selected,
@@ -444,10 +522,21 @@ public sealed class ZhsQuestion
         if (currentKey != Key)
             throw new InvalidOperationException($"第 {Number} 题已切换，停止填写过期答案。");
         foreach (var option in _answers)
-            if (!await option.MatchesSnapshotAsync())
+            if (!await option.MatchesSnapshotAsync(compareText: !_studyVideo))
                 throw new InvalidOperationException($"第 {Number} 题选项发生变化，停止填写过期答案。");
         if (selected.Count == 0 || (!AllowsMultipleAnswers && selected.Count != 1))
             throw new InvalidOperationException($"第 {Number} 题答案数量不符合题型。");
+        if (_studyVideo)
+        {
+            // 新版按控件点击后直接翻题，不依赖隐藏 input 的保存状态，也不重复点击多选项。
+            foreach (var option in selected)
+            {
+                await option.ClickAsync(cancellationToken);
+                await Task.Delay(250, cancellationToken);
+            }
+            await Task.Delay(400, cancellationToken);
+            return;
+        }
         for (var attempt = 0; attempt < 3; attempt++)
         {
             foreach (var option in _answers)
@@ -477,7 +566,7 @@ public sealed class ZhsQuestion
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await WaitForContentAsync(cancellationToken);
+        await WaitForContentAsync(cancellationToken, forScreenshot: true);
         try
         {
             return await _container.ScreenshotAsync(new LocatorScreenshotOptions
@@ -485,11 +574,11 @@ public sealed class ZhsQuestion
                 Animations = ScreenshotAnimations.Disabled,
                 Type = ScreenshotType.Png,
                 Timeout = 15_000
-            });
+            }).WaitAsync(cancellationToken);
         }
-        catch (PlaywrightException)
+        catch (Exception exception) when (exception is PlaywrightException or TimeoutException)
         {
-            return null;
+            throw new InvalidOperationException($"第 {Number} 题截图失败，已停止答题。", exception);
         }
     }
 }
@@ -516,13 +605,15 @@ public sealed class ZhsAnswerOption
     public string Text { get; }
     public string Value { get; }
 
-    public Task<bool> MatchesSnapshotAsync() => _row.EvaluateAsync<bool>("""
+    public Task<bool> MatchesSnapshotAsync(bool compareText = true) => _row.EvaluateAsync<bool>("""
         (row, expected) => {
             const input = row.querySelector('input[type=radio], input[type=checkbox]');
+            if (!input || (input.getAttribute('value') || '') !== expected.value) return false;
+            if (!expected.compareText) return true;
             const text = row.querySelector('.examquestions-answer')?.innerText.replace(/\s+/g, ' ').trim() || '';
-            return (input?.getAttribute('value') || '') === expected.value && text === expected.text;
+            return text === expected.text;
         }
-        """, new { value = Value, text = Text });
+        """, new { value = Value, text = Text, compareText });
 
     public Task<bool> IsSelectedAsync() => _row.EvaluateAsync<bool>("""
         row => {
@@ -544,13 +635,20 @@ public sealed class ZhsAnswerOption
 
     public Task SelectAsync(CancellationToken cancellationToken = default) => SetSelectedAsync(true, cancellationToken);
 
+    public async Task ClickAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await _row.Locator("div.label.clearfix").First.ClickAsync(
+            new LocatorClickOptions { Timeout = 10_000 }).WaitAsync(cancellationToken);
+    }
+
     public async Task SetSelectedAsync(bool selected, CancellationToken cancellationToken = default)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (await IsSelectedAsync() == selected) return;
-            await _row.Locator("div.label.clearfix").First.ClickAsync(new LocatorClickOptions { Timeout = 10_000 });
+            await ClickAsync(cancellationToken);
             // 等待 Vue 写入真实答题状态，不强行 Check 隐藏 input。
             for (var poll = 0; poll < 10; poll++)
             {

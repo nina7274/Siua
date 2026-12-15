@@ -38,6 +38,15 @@ public sealed class XxtChapterTest
     // 跳过已完成测验时写入日志，便于与课程页任务点状态核对。
     public string SourceUrl { get; private set; } = string.Empty;
 
+    /// <summary>查找试卷内所有可播放的音频目标，供实时字幕方案逐条播放识别。</summary>
+    public async Task<IReadOnlyList<XxtAudioTarget>> DiscoverSharedAudiosAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_testFrame is null) return [];
+        return await XxtAudioPlayer.DiscoverTargetsAsync(
+            _testFrame.Locator("body"), cancellationToken, "div.TiMu.newTiMu");
+    }
+
     public async Task<IReadOnlyList<string>> GetAudioSourcesAsync(CancellationToken cancellationToken = default)
     {
         if (_testFrame is null) return [];

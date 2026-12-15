@@ -5,9 +5,15 @@ namespace Siua.Interfaces;
 
 public interface ICoreService : IDisposable
 {
-
     bool IsSessionActive { get; }
+    bool CompletedSuccessfully => false;
+    Task SaveLoginStateAsync() => Task.CompletedTask;
+    Task CloseAsync()
+    {
+        Dispose();
+        return Task.CompletedTask;
+    }
     Task<bool> LoadPlaywright(string courseUrl);
-    Task<Core.ChapterResult> ParsePage();
+    Task<bool> ParsePage();
     void StopLoginHeartbeat();
 }

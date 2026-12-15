@@ -1,70 +1,139 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Siua.ViewModels"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
+             xmlns:co="using:Siua.Common"
+             xmlns:ctrl="using:Siua.Controls"
+             xmlns:conv="using:Siua.Converters"
              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-             xmlns:theme="https://github.com/kikipoulet/SukiUI"
-             xmlns:common="clr-namespace:Siua.Common"
-             x:DataType="vm:LogViewModel"
-             x:Class="Siua.Views.Pages.LogView">
-    <UserControl.Resources>
-        <common:LogLevelToColorConverter x:Key="LevelToColor"/>
-    </UserControl.Resources>
-    
-    <suki:GlassCard Margin="20">
-        <suki:GroupBox>
-            <suki:GroupBox.Header>
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="12">
-                    <icons:MaterialIcon Height="20" Width="20" Kind="Notebook" 
-                                        Foreground="{DynamicResource SukiPrimaryColor}"/>
-                    <TextBlock Grid.Column="1" Text="运行日志" FontSize="16" VerticalAlignment="Center" FontWeight="DemiBold"/>
-                    <CheckBox Grid.Column="2" Content="提示" IsChecked="{Binding ShowInfo}"/>
-                    <CheckBox Grid.Column="3" Content="报错" IsChecked="{Binding ShowError}"/>
-                    <CheckBox Grid.Column="4" Content="浏览器" IsChecked="{Binding ShowBrowser}"/>
-                    <Button Grid.Column="5" Classes="Basic" Command="{Binding ClearLogsCommand}"
-                            ToolTip.Tip="清空日志">
-                        <icons:MaterialIcon Kind="DeleteSweep" Width="18" Height="18"/>
-                    </Button>
-                </Grid>
-            </suki:GroupBox.Header>
-            
-            <ListBox ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0"
-                     Padding="8,8,8,12"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="common:LogEntry">
-                        <Grid ColumnDefinitions="80,52,90,*" Margin="12,4">
-                            <TextBlock Text="{Binding Time, StringFormat=HH:mm:ss}"
-                                       Foreground="{DynamicResource SukiLowText}" FontWeight="DemiBold"
-                                       FontSize="12" VerticalAlignment="Top"/>
-                            <Border Grid.Column="1"  Background="{Binding Level, Converter={StaticResource LevelToColor}}"
-                                    CornerRadius="4" Padding="4,1" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    Margin="0,1,0,0">
-                                <TextBlock Text="{Binding LevelText}" FontSize="10" Foreground="White" FontWeight="DemiBold"/>
-                            </Border>
-                            <TextBlock Grid.Column="2" Text="{Binding Source}" FontWeight="DemiBold"
-                                       Foreground="{DynamicResource SukiLowText}" 
-                                       FontSize="11" VerticalAlignment="Top" Margin="8,0,0,0"/>
-                            <TextBlock Grid.Column="3" Text="{Binding Message}" TextWrapping="Wrap"
-                                       FontWeight="DemiBold" FontSize="12"
-                                       Foreground="{DynamicResource SukiText}"
-                                       VerticalAlignment="Top" Margin="8,0,0,0"/>
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            
-            
-            
-            
-            
-            </suki:GroupBox>
-    </suki:GlassCard>
-    
-    
-    
-    
+             x:Class="Siua.Views.Pages.LogView"
+             x:DataType="vm:LogViewModel">
+  <Grid Margin="32,4,32,28" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <!-- Page Header -->
+    <ctrl:TuiPageHeader Grid.Row="0"
+                        Title="运行日志"
+                        Subtitle="查看刷课进度、报错信息与浏览器日志">
+      <Border Classes="tui-badge" VerticalAlignment="Center">
+        <TextBlock Classes="badge-text">
+          <Run Text="{Binding VisibleLogCount}" FontWeight="SemiBold"/>
+          <Run Text=" 条记录"/>
+        </TextBlock>
+      </Border>
+    </ctrl:TuiPageHeader>
+
+    <!-- Compact Filter & Action Bar -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+      <Grid>
+        <TextBox Text="{Binding SearchText}"
+                 PlaceholderText="搜索日志关键词…"
+                 Padding="34,6,12,6"
+                 CornerRadius="18"/>
+        <icons:MaterialIcon Kind="Magnify"
+                            Width="15" Height="15"
+                            Foreground="{DynamicResource TuiSubtle}"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Margin="12,0,0,0"
+                            IsHitTestVisible="False"/>
+      </Grid>
+
+      <ComboBox Grid.Column="1"
+                ItemsSource="{Binding SourceFilters}"
+                SelectedItem="{Binding SelectedSourceFilter}"
+                MinWidth="148"/>
+
+      <ComboBox Grid.Column="2"
+                ItemsSource="{Binding LevelFilters}"
+                SelectedItem="{Binding SelectedLevelFilter}"
+                MinWidth="124"/>
+
+      <Button Grid.Column="3"
+              Classes="tui-btn outline compact"
+              Command="{Binding CopyVisibleLogsCommand}"
+              ToolTip.Tip="复制当前筛选出的日志">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <icons:MaterialIcon Kind="ContentCopy" Width="14" Height="14" VerticalAlignment="Center"/>
+          <TextBlock Text="复制" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+
+      <Button Grid.Column="4"
+              Classes="tui-btn outline compact"
+              Command="{Binding OpenLogDirectoryCommand}"
+              ToolTip.Tip="打开 Log.txt 所在文件夹">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <icons:MaterialIcon Kind="FolderOpenOutline" Width="14" Height="14" VerticalAlignment="Center"/>
+          <TextBlock Text="日志目录" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+
+      <Button Grid.Column="5"
+              Classes="tui-btn outline compact"
+              Command="{Binding ClearLogsCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <icons:MaterialIcon Kind="DeleteOutline" Width="14" Height="14" VerticalAlignment="Center"/>
+          <TextBlock Text="清空" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <!-- Dark Monospace Console + Floating Scroll-to-Bottom Pill -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource TuiConsoleBg}"
+            BorderBrush="{DynamicResource TuiConsoleBorder}"
+            BorderThickness="1"
+            CornerRadius="12"
+            ClipToBounds="True">
+      <Grid>
+        <ScrollViewer x:Name="LogScrollViewer"
+                      Padding="18,14"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Logs}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="co:LogEntry">
+                <SelectableTextBlock Classes="mono"
+                                     FontSize="12.5"
+                                     LineHeight="20"
+                                     TextWrapping="Wrap"
+                                     Margin="0,1.5"
+                                     ToolTip.Tip="{Binding FullTimestamp}">
+                  <Run Text="{Binding DatePrefix}" Foreground="#7D859B"/>
+                  <Run Text="  "/>
+                  <Run Text="{Binding ConsoleLevelTag}"
+                       Foreground="{Binding Level, Converter={x:Static conv:LogLevelBrushConverter.Instance}}"
+                       FontWeight="SemiBold"/>
+                  <Run Text="  "/>
+                  <Run Text="{Binding SourceTag}" Foreground="#9AA4BA"/>
+                  <Run Text="  "/>
+                  <Run Text="{Binding Message}" Foreground="#E6EAF2"/>
+                  <Run Text="{Binding RepeatBadge}" Foreground="#F0B45B" FontWeight="SemiBold"/>
+                </SelectableTextBlock>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Button x:Name="ScrollToBottomButton"
+                Classes="tui-btn primary compact"
+                IsVisible="False"
+                Click="ScrollToBottom_Click"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Margin="0,0,16,14">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <icons:MaterialIcon Kind="ArrowDown" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Text="回到最新" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+
+        <TextBlock IsVisible="{Binding !HasLogs}"
+                   IsHitTestVisible="False"
+                   Margin="18,14"
+                   Classes="mono"
+                   FontSize="12.5"
+                   Foreground="#7C849B"
+                   Text="[等待输出] 启动任务或服务后，运行日志将实时显示在此处。"/>
+      </Grid>
+    </Border>
+  </Grid>
 </UserControl>

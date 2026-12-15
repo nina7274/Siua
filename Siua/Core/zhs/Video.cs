@@ -47,14 +47,41 @@ public sealed class ZhsVideo
         double playbackRate,
         bool muted,
         int timeoutMilliseconds = 3_600_000,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<Task>? handlePopups = null,
+        Func<Task<bool>>? onPlaybackStalled = null,
+        int stallThresholdMilliseconds = 12_000)
     {
         var timer = Stopwatch.StartNew();
+        var lastTime = -1d;
+        var lastProgress = 0L;
+        var lastStallProbe = -Math.Max(15_000L, stallThresholdMilliseconds);
         while (timer.ElapsedMilliseconds < timeoutMilliseconds)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            timer.Stop();
+            if (handlePopups is not null) await handlePopups();
+            timer.Start();
             if (await HasEndedAsync())
                 return true;
+
+            var currentTime = await GetVideoPropertyAsync<double>("currentTime");
+            if (currentTime is not null && Math.Abs(currentTime.Value - lastTime) > 0.1)
+            {
+                lastTime = currentTime.Value;
+                lastProgress = timer.ElapsedMilliseconds;
+            }
+            else if (onPlaybackStalled is not null &&
+                     timer.ElapsedMilliseconds - lastProgress >= stallThresholdMilliseconds &&
+                     timer.ElapsedMilliseconds - lastStallProbe >= Math.Max(15_000L, stallThresholdMilliseconds))
+            {
+                lastStallProbe = timer.ElapsedMilliseconds;
+                timer.Stop();
+                var dismissed = await onPlaybackStalled();
+                timer.Start();
+                if (dismissed)
+                    lastProgress = timer.ElapsedMilliseconds;
+            }
 
             await ApplyPlaybackSettingsAsync(playbackRate, muted, resume: true);
             await Task.Delay(1_000, cancellationToken);

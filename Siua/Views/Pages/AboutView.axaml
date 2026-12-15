@@ -1,185 +1,193 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="800"
-             xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              xmlns:vm="using:Siua.ViewModels"
-             x:DataType="vm:AboutViewModel"
-             x:Class="Siua.Views.Pages.AboutView">
-    <UserControl.Styles>
-        <Style Selector="TextBlock">
-            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
-        </Style>
-    </UserControl.Styles>
-    <Grid>
-        <ScrollViewer>
-            <StackPanel MaxWidth="720" Margin="48,36" Spacing="28" HorizontalAlignment="Center">
-                <StackPanel Spacing="10" HorizontalAlignment="Center">
-                    <Image Source="../../Assets/siua.ico" Width="80" Height="80"/>
-                    <TextBlock Text="Siua v1.3.4.1" FontSize="21" FontFamily="Arial Rounded MT Bold"
-                               FontWeight="Normal" HorizontalAlignment="Center"/>
-                    <TextBlock Text="基于 Playwright 的自动化学习工具"
-                               FontSize="13" FontWeight="Light" HorizontalAlignment="Center"
-                               Foreground="{DynamicResource SukiLowText}"
-                               MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center"/>
+             xmlns:ctrl="using:Siua.Controls"
+             xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Siua.Views.Pages.AboutView"
+             x:DataType="vm:AboutViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <ctrl:TuiPageHeader Grid.Row="0"
+                        Margin="32,4,32,16"
+                        Title="关于"
+                        Subtitle="轻量简洁的桌面刷课工具"/>
+
+    <ScrollViewer x:Name="PageScrollViewer"
+                  Grid.Row="1"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <Grid x:Name="StageHost"
+            Margin="32,0,32,28">
+        <!-- Morphing Brand Hero Card (centered Square when no update -> full-width top card when update found) -->
+        <Border x:Name="HeroCard"
+                Classes="tui-panel"
+                Padding="0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                ClipToBounds="True">
+          <Grid>
+            <!-- Compact Centered Square Content -->
+            <StackPanel x:Name="SquareHeroContent"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="14">
+              <StackPanel HorizontalAlignment="Center" Spacing="10">
+                <ctrl:SiuaLogo Width="56" Height="56" HorizontalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                  <TextBlock Text="Siua" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Border Classes="tui-badge" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding VersionText}" Classes="badge-text"/>
+                  </Border>
+                </StackPanel>
+                <TextBlock Text="多平台课程学习助手"
+                           Classes="muted"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"/>
+              </StackPanel>
+
+              <Border Classes="tui-divider" Margin="28,0"/>
+
+              <TextBlock Text="支持学习通与智慧树平台，集成了多课任务、自动登录与 Cookies 保存、遮罩拦截、AI 自动答题及本地 Pix2Text 识图等功能。"
+                         Margin="24,0"
+                         TextWrapping="Wrap"
+                         TextAlignment="Center"
+                         LineHeight="20"
+                         FontSize="12.5"
+                         Foreground="{DynamicResource TuiMuted}"/>
+
+              <StackPanel Orientation="Horizontal"
+                          Spacing="8"
+                          HorizontalAlignment="Center"
+                          Margin="0,2,0,0">
+                <Button Classes="tui-btn outline compact"
+                        Command="{Binding OpenUrlCommand}"
+                        CommandParameter="https://github.com/zxiyx/Siua">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <icons:MaterialIcon Kind="Github" Width="15" Height="15" VerticalAlignment="Center"/>
+                    <TextBlock Text="GitHub 仓库" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button Classes="tui-btn outline compact"
+                        Command="{Binding CheckForUpdateCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <icons:MaterialIcon Kind="Update" Width="15" Height="15" VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding CheckUpdateButtonText}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <TextBlock IsVisible="{Binding HasUpdateStatusText}"
+                         Text="{Binding UpdateStatusText}"
+                         Classes="muted"
+                         Margin="20,0"
+                         HorizontalAlignment="Center"
+                         TextAlignment="Center"/>
+            </StackPanel>
+
+            <!-- Expanded Wide Hero Content (Original Screenshot Layout) -->
+            <StackPanel x:Name="WideHeroContent"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Opacity="0"
+                        IsHitTestVisible="False">
+              <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="16" Margin="24,20">
+                <ctrl:SiuaLogo Width="48" Height="48" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Siua" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Border Classes="tui-badge" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding VersionText}" Classes="badge-text"/>
+                    </Border>
+                  </StackPanel>
+                  <TextBlock Text="多平台课程学习助手" Classes="muted"/>
                 </StackPanel>
 
-                <suki:GlassCard CornerRadius="12">
-                    <StackPanel>
-                        <Button Classes="Basic" Command="{Binding OpenReleaseNotesCommand}"
-                                HorizontalContentAlignment="Stretch" Padding="18,14"
-                                RenderTransformOrigin="0.5,0.5"
-                                PointerPressed="OnRowPointerPressed"
-                                PointerReleased="OnRowPointerReleased"
-                                PointerExited="OnRowPointerExited">
-                            <Button.Transitions>
-                                <Transitions>
-                                    <TransformOperationsTransition Property="RenderTransform"
-                                                                  Duration="0:0:0.12" Easing="CubicEaseOut"/>
-                                </Transitions>
-                            </Button.Transitions>
-                            <Grid ColumnDefinitions="Auto,*,18" ColumnSpacing="14"
-                                  HorizontalAlignment="Stretch">
-                                <icons:MaterialIcon Kind="Update" Width="20" Height="20"
-                                                    Foreground="{DynamicResource SukiPrimaryColor}"
-                                                    VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="本版更新" FontSize="15" FontWeight="Medium"/>
-                                    <TextBlock Text="v1.3.4.1 · 2026-12-14" FontSize="12"
-                                               FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
-                                               Foreground="{DynamicResource SukiLowText}"/>
-                                </StackPanel>
-                                <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="18" Height="18"
-                                                    Foreground="{DynamicResource SukiLowText}"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Button>
-                        <Border Height="1" Background="{DynamicResource SukiLowText}" Opacity="0.12" Margin="18,0"/>
-                        <Button Classes="Basic" Command="{Binding OpenHistoryCommand}"
-                                HorizontalContentAlignment="Stretch" Padding="18,14"
-                                RenderTransformOrigin="0.5,0.5"
-                                PointerPressed="OnRowPointerPressed"
-                                PointerReleased="OnRowPointerReleased"
-                                PointerExited="OnRowPointerExited">
-                            <Button.Transitions>
-                                <Transitions>
-                                    <TransformOperationsTransition Property="RenderTransform"
-                                                                  Duration="0:0:0.12" Easing="CubicEaseOut"/>
-                                </Transitions>
-                            </Button.Transitions>
-                            <Grid ColumnDefinitions="Auto,*,18" ColumnSpacing="14"
-                                  HorizontalAlignment="Stretch">
-                                <icons:MaterialIcon Kind="History" Width="20" Height="20"
-                                                    Foreground="{DynamicResource SukiPrimaryColor}"
-                                                    VerticalAlignment="Center"/>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="更新历史" FontSize="15" FontWeight="Medium"/>
-                                    <TextBlock Text="1.1.0 – 1.3.4.1" FontSize="12"
-                                               FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
-                                               Foreground="{DynamicResource SukiLowText}"/>
-                                </StackPanel>
-                                <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="18" Height="18"
-                                                    Foreground="{DynamicResource SukiLowText}"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button Classes="tui-btn outline compact"
+                          Command="{Binding OpenUrlCommand}"
+                          CommandParameter="https://github.com/zxiyx/Siua">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <icons:MaterialIcon Kind="Github" Width="15" Height="15" VerticalAlignment="Center"/>
+                      <TextBlock Text="GitHub 仓库" VerticalAlignment="Center"/>
                     </StackPanel>
-                </suki:GlassCard>
+                  </Button>
+                  <Button Classes="tui-btn outline compact"
+                          Command="{Binding CheckForUpdateCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <icons:MaterialIcon Kind="Update" Width="15" Height="15" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding CheckUpdateButtonText}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
 
-                <TextBlock Text="By：zxiyx · nina优化改版" FontSize="12" FontWeight="Light"
-                           Foreground="{DynamicResource SukiLowText}" HorizontalAlignment="Center"/>
+              <Border Classes="tui-divider"/>
+
+              <StackPanel Margin="24,16" Spacing="8">
+                <TextBlock Text="支持学习通与智慧树平台，集成了多课任务、自动登录与 Cookies 保存、遮罩拦截、AI 自动答题及本地 Pix2Text 识图等功能。"
+                           TextWrapping="Wrap"
+                           LineHeight="22"
+                           Foreground="{DynamicResource TuiMuted}"/>
+                <TextBlock IsVisible="{Binding HasUpdateStatusText}"
+                           Text="{Binding UpdateStatusText}"
+                           Classes="muted"/>
+              </StackPanel>
             </StackPanel>
-        </ScrollViewer>
+          </Grid>
+        </Border>
 
-        <Grid IsVisible="{Binding IsReleaseNotesOpen}">
-            <Border Background="#66000000"/>
-            <Border x:Name="ReleasePanel" MinWidth="460" MaxWidth="720" MaxHeight="640" Margin="40" CornerRadius="16"
-                    Background="#FFFFFFFF" BorderBrush="#1A000000" BorderThickness="1"
-                    ClipToBounds="True"
-                    Opacity="1" RenderTransform="scale(0.75)" RenderTransformOrigin="0.5,0.5"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Border.Transitions>
-                    <Transitions>
-                        <TransformOperationsTransition Property="RenderTransform"
-                                                       Duration="0:0:0.16" Easing="CubicEaseOut"/>
-                    </Transitions>
-                </Border.Transitions>
-                <Grid RowDefinitions="Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" Margin="24,20,16,12">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="本版更新" FontSize="16" FontWeight="Medium"/>
-                            <TextBlock Text="{Binding CurrentRelease.Version}" FontSize="12"
-                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
-                                       Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="Basic" Command="{Binding ClosePanelsCommand}"
-                                ToolTip.Tip="关闭">
-                            <icons:MaterialIcon Kind="Close" Width="18" Height="18"/>
-                        </Button>
-                    </Grid>
-                    <ScrollViewer Grid.Row="1" Margin="24,0,24,24">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="{Binding CurrentRelease.Title}" FontSize="15" FontWeight="Medium"/>
-                            <TextBlock Text="{Binding CurrentRelease.Changes}" FontSize="13" LineHeight="21"
-                                       TextWrapping="Wrap" Foreground="{DynamicResource SukiText}"/>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-        </Grid>
+        <!-- GitHub Release Notes Panel (Replaces Project Info) -->
+        <Border x:Name="ReleaseNotesPanel"
+                Classes="tui-panel"
+                Padding="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top"
+                IsVisible="False">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="24,16,24,14">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="更新内容" Classes="section-title" VerticalAlignment="Center"/>
+                  <Border Classes="tui-badge"
+                          Background="{DynamicResource TuiAccentSoft}"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding LatestVersionBadgeText}"
+                               Classes="badge-text"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TuiAccent}"/>
+                  </Border>
+                  <Border Classes="tui-badge"
+                          Background="{DynamicResource TuiAccentSoft}"
+                          Padding="6,2"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="NEW"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TuiAccent}"/>
+                  </Border>
+                </StackPanel>
+                <TextBlock IsVisible="{Binding HasReleaseTitle}"
+                           Text="{Binding ReleaseTitleText}"
+                           Classes="muted"/>
+              </StackPanel>
 
-        <Grid IsVisible="{Binding IsHistoryOpen}">
-            <Border Background="#66000000"/>
-            <Border x:Name="HistoryPanel" Width="760" Height="560" Margin="40" CornerRadius="16"
-                    Background="#FFFFFFFF" BorderBrush="#1A000000" BorderThickness="1"
-                    ClipToBounds="True"
-                    Opacity="1" RenderTransform="scale(0.75)" RenderTransformOrigin="0.5,0.5"
-                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Border.Transitions>
-                    <Transitions>
-                        <TransformOperationsTransition Property="RenderTransform"
-                                                       Duration="0:0:0.16" Easing="CubicEaseOut"/>
-                    </Transitions>
-                </Border.Transitions>
-                <Grid RowDefinitions="Auto,*">
-                    <Grid ColumnDefinitions="*,Auto" Margin="24,20,16,12">
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="更新历史" FontSize="16" FontWeight="Medium"/>
-                            <TextBlock Text="1.1.0 – 1.3.4.1" FontSize="12"
-                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
-                                       Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="Basic" Command="{Binding ClosePanelsCommand}"
-                                ToolTip.Tip="关闭">
-                            <icons:MaterialIcon Kind="Close" Width="18" Height="18"/>
-                        </Button>
-                    </Grid>
-                    <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" Margin="24,0,24,24">
-                        <ItemsControl ItemsSource="{Binding History}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:VersionEntry">
-                                    <Grid ColumnDefinitions="132,*" ColumnSpacing="16" Margin="0,0,0,20">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding Version}" FontSize="13"
-                                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"/>
-                                            <TextBlock Text="{Binding Date}" FontSize="12"
-                                                       FontWeight="Light"
-                                                       Foreground="{DynamicResource SukiLowText}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4">
-                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium"/>
-                                            <TextBlock Text="{Binding Changes}" FontSize="12" LineHeight="19"
-                                                       TextWrapping="Wrap" Foreground="{DynamicResource SukiText}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-        </Grid>
-    </Grid>
+              <Button Grid.Column="1"
+                      Classes="tui-btn primary compact"
+                      VerticalAlignment="Center"
+                      Command="{Binding OpenReleasePageCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <icons:MaterialIcon Kind="OpenInNew" Width="14" Height="14" VerticalAlignment="Center"/>
+                  <TextBlock Text="前往更新" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiMarkdownView Margin="24,18,24,22"
+                                  Markdown="{Binding ReleaseNotesMarkdown}"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
 </UserControl>

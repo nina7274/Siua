@@ -104,20 +104,64 @@ public sealed class XxtVideo
 
     public async Task<bool> WaitForEndAsync(
         int timeout = 3_600_000,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<Task>? handlePopups = null,
+        Func<Task<bool>>? onPlaybackStalled = null,
+        int stallThresholdMilliseconds = 12_000)
     {
         var timer = Stopwatch.StartNew();
+        var lastTime = -1d;
+        var lastProgress = 0L;
+        var lastStallProbe = -Math.Max(15_000L, stallThresholdMilliseconds);
         while (timer.ElapsedMilliseconds < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (handlePopups is not null)
+                await handlePopups();
             var playerClass = await GetPlayerClassAsync();
             cancellationToken.ThrowIfCancellationRequested();
             if (HasClass(playerClass, EndedClass))
             {
                 return true;
             }
+
+            var currentTime = await GetVideoElement().EvaluateAsync<double>("element => element.currentTime || 0");
+            if (Math.Abs(currentTime - lastTime) > 0.1)
+            {
+                lastTime = currentTime;
+                lastProgress = timer.ElapsedMilliseconds;
+            }
+            else if (onPlaybackStalled is not null &&
+                     timer.ElapsedMilliseconds - lastProgress >= stallThresholdMilliseconds &&
+                     timer.ElapsedMilliseconds - lastStallProbe >= Math.Max(15_000L, stallThresholdMilliseconds))
+            {
+                lastStallProbe = timer.ElapsedMilliseconds;
+                if (await onPlaybackStalled())
+                    lastProgress = timer.ElapsedMilliseconds;
+            }
+
             await ApplyPlaybackSettingsAsync();
-            await ResumeAsync(cancellationToken);
+            try
+            {
+                await ResumeAsync(cancellationToken);
+            }
+            catch (InvalidOperationException) when (
+                onPlaybackStalled is not null &&
+                timer.ElapsedMilliseconds - lastStallProbe >= Math.Max(15_000L, stallThresholdMilliseconds))
+            {
+                lastStallProbe = timer.ElapsedMilliseconds;
+                if (await onPlaybackStalled())
+                {
+                    lastProgress = timer.ElapsedMilliseconds;
+                    if (HasClass(await GetPlayerClassAsync(), EndedClass))
+                        return true;
+                    await ResumeAsync(cancellationToken);
+                }
+                else
+                {
+                    throw;
+                }
+            }
 
             await Task.Delay(1000, cancellationToken);
         }

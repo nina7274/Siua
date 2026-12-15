@@ -8,6 +8,10 @@ namespace Siua.Common;
 internal sealed class SettingsSnapshot
 {
     public string CurrentPlatform { get; set; } = "学习通";
+    public string ThemeMode { get; set; } = "Light";
+    public string AccentColor { get; set; } = "neutral";
+    public bool MultiCourseMode { get; set; }
+    public int MaxConcurrentCourses { get; set; } = 2;
     public string Pix2TextExecutablePath { get; set; } = Path.Combine("Pix2TextRuntime", "Scripts", "p2t.exe");
     public string Pix2TextHost { get; set; } = "127.0.0.1";
     public int Pix2TextPort { get; set; } = 8503;
@@ -22,6 +26,34 @@ internal sealed class SettingsSnapshot
     public bool RegionScreenshot { get; set; }
     public bool AutoTest { get; set; }
     public bool RandomTest { get; set; }
+    public bool EnableListeningTranscription { get; set; }
+    public string AudioRecognitionProvider { get; set; } = string.Empty;
+    public string BrowserCaptionTarget { get; set; } = "Auto";
+    public bool HideLiveCaptionsWindow { get; set; } = true;
+    public int LiveCaptionsTailDelayMs { get; set; } = 2000;
+    public bool AutoStopLiveCaptionsAfterTest { get; set; }
+    public ScheduledTaskItem[] ScheduledTasks { get; set; } = [];
+    public bool MinimizeToTrayOnClose { get; set; }
+    public bool PreventSleepWhileActive { get; set; } = true;
+    public double WindowWidth { get; set; } = 1240;
+    public double WindowHeight { get; set; } = 820;
+    public bool WindowMaximized { get; set; }
+    public Dictionary<string, string> CourseAliases { get; set; } = [];
+    public bool UseChinaMirrorAcceleration { get; set; } = true;
+    public string ProxyUrl { get; set; } = string.Empty;
+    public string ProxyPort { get; set; } = string.Empty;
+    public string ProxyUsername { get; set; } = string.Empty;
+    public string ProxyPassword { get; set; } = string.Empty;
+    public string GitHubMirrorUrl { get; set; } = string.Empty;
+    public string PyPiMirrorUrl { get; set; } = string.Empty;
+    public string HuggingFaceMirrorUrl { get; set; } = string.Empty;
+    public bool IgnoreSystemPath { get; set; }
+    public bool EnableOverlayInterceptor { get; set; } = true;
+    public bool AutoLearnOverlayOnError { get; set; } = true;
+    public bool AutoRecordManualOverlay { get; set; } = true;
+    public bool EnableBrowserOverlayAssist { get; set; } = true;
+    public bool SaveErrorHtml { get; set; } = true;
+    public OverlayRule[] OverlayRules { get; set; } = [];
     public Dictionary<string, string[]> CoursesByPlatform { get; set; } = [];
     public LoginAccount[] Accounts { get; set; } = [];
     public Dictionary<string, LoginPreferences> LoginByPlatform { get; set; } = [];

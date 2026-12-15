@@ -27,6 +27,7 @@ public sealed class XxtPageResolver
     private readonly List<XxtChapterTest> _tests = [];
     private readonly List<XxtDocument> _docs = [];
     private readonly List<XxtZtTask> _ztTasks = [];
+    private readonly List<XxtAudio> _audios = [];
     private IFrame? _mainFrame;
 
     public XxtPageResolver(
@@ -43,9 +44,11 @@ public sealed class XxtPageResolver
     public IReadOnlyList<XxtDocument> Docs => _docs;
     public IReadOnlyList<XxtChapterTest> Tests => _tests;
     public IReadOnlyList<XxtZtTask> ZtTasks => _ztTasks;
+    public IReadOnlyList<XxtAudio> Audios => _audios;
     public bool HasTest => _tests.Count > 0;
     public bool HasResolutionErrors { get; private set; }
     internal bool LastNavigationSameChapter { get; private set; }
+    public bool ReachedCourseEnd { get; private set; }
 
     internal IFrame MainFrame => _mainFrame ?? throw new InvalidOperationException("章节尚未加载。");
 
@@ -60,7 +63,15 @@ public sealed class XxtPageResolver
         {
             cancellationToken.ThrowIfCancellationRequested();
             _mainFrame = null;
-            _logService.AddLog(LogLevel.Error, "Xxt", $"章节内容加载失败：{exception}");
+            await PageErrorDiagnostics.ReportErrorAsync(
+                _page,
+                _settings,
+                _logService,
+                "Xxt",
+                $"章节内容加载失败：{exception}",
+                exception,
+                LearningPlatformCatalog.XueXiTong,
+                cancellationToken);
             return false;
         }
     }
@@ -70,6 +81,7 @@ public sealed class XxtPageResolver
         _videos.Clear();
         _docs.Clear();
         _tests.Clear();
+        _audios.Clear();
         HasResolutionErrors = false;
 
         if (_mainFrame is null)
@@ -118,6 +130,17 @@ public sealed class XxtPageResolver
                     }
 
                     _ztTasks.Add(new XxtZtTask(container));
+                    continue;
+                }
+
+                var iframeClass = await iframe.GetAttributeAsync("class") ?? string.Empty;
+                if (module is "insertaudio" or "audio" ||
+                    iframeClass.Contains("ans-insertaudio", StringComparison.OrdinalIgnoreCase))
+                {
+                    var audioName = await container.GetAttributeAsync("aria-label")
+                        ?? await iframe.GetAttributeAsync("name")
+                        ?? string.Empty;
+                    _audios.Add(new XxtAudio(container, _settings, audioName));
                     continue;
                 }
 
@@ -606,6 +629,7 @@ public sealed class XxtPageResolver
         {
             _logService.AddLog(LogLevel.Info, "Xxt",
                 $"已到课程目录最后一节，结束本次学习（{await DescribeCoursePositionAsync()}）");
+            ReachedCourseEnd = true;
             return false;
         }
 
@@ -621,6 +645,7 @@ public sealed class XxtPageResolver
             {
                 _logService.AddLog(LogLevel.Info, "Xxt",
                     $"已到课程目录最后一节，结束本次学习（{await DescribeCoursePositionAsync()}）");
+                ReachedCourseEnd = true;
                 return false;
             }
             // 新版 knowledge/cards 模板：下一节是 a.nextChapter（可能隐藏在完成任务弹窗中），通过 JS 触发。
@@ -648,6 +673,13 @@ public sealed class XxtPageResolver
         var previousFrame = _mainFrame;
         var previousUrl = previousFrame?.Url;
         cancellationToken.ThrowIfCancellationRequested();
+        if (previousFrame is null &&
+            Uri.TryCreate(_page.Url, UriKind.Absolute, out var currentUri) &&
+            currentUri.AbsolutePath.EndsWith("/mycourse/stu", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new TimeoutException(
+                "当前位于学习通课程首页（/mycourse/stu），未进入章节学习页；请点进具体章节后再复制课程地址，或在浏览器中手动进入章节页面。");
+        }
         _logService.AddLog(LogLevel.Info, "Xxt", "准备进入下一节...");
         beforeNavigation?.Invoke();
         await nextButton.ClickAsync(new LocatorClickOptions { Timeout = timeout });

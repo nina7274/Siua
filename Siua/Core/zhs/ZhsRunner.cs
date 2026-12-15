@@ -21,10 +21,7 @@ public sealed class ZhsRunner
     private readonly ILogService _logService;
     private readonly Pix2TextService _ocrService;
     private readonly AiControlService _aiControlService;
-    private readonly AnsweringPolicy _answering;
-
-    private bool RandomTestActive => _answering.RandomTestActive;
-    private bool AnsweringEnabled => _answering.AnsweringEnabled;
+    private readonly OverlayInterceptor _overlayInterceptor;
 
     public ZhsRunner(
         IPage page,
@@ -38,23 +35,23 @@ public sealed class ZhsRunner
         _logService = logService;
         _ocrService = ocrService;
         _aiControlService = aiControlService;
-        _answering = new AnsweringPolicy(settings);
+        _overlayInterceptor = new OverlayInterceptor(settings, logService, LearningPlatformCatalog.ZhiHuiShu);
     }
 
-    public async Task<ChapterResult> RunAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> RunAsync(CancellationToken cancellationToken = default)
     {
-        var resolver = new ZhsPageResolver(_page);
+        var resolver = new ZhsPageResolver(_page, LogInfo, _overlayInterceptor, _settings);
         if (!await resolver.WaitLoadingAsync(cancellationToken))
         {
-            LogError("智慧树课程页面加载失败");
-            return ChapterResult.Failed;
+            await LogErrorWithPageAsync("智慧树课程页面加载失败", cancellationToken: cancellationToken);
+            return false;
         }
 
         var chapters = await resolver.ResolveChaptersAsync(cancellationToken);
         if (chapters.Count == 0)
         {
-            LogError("未识别到智慧树课程章节");
-            return ChapterResult.Failed;
+            await LogErrorWithPageAsync("未识别到智慧树课程章节", cancellationToken: cancellationToken);
+            return false;
         }
 
         LogInfo("智慧树课程目录解析完成");
@@ -66,7 +63,8 @@ public sealed class ZhsRunner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 LogInfo("开始处理章节");
-                await chapter.ExpandAsync(cancellationToken);
+                await CreateStudyVideoPage().RunWithPopupHandlingAsync(
+                    () => chapter.ExpandAsync(cancellationToken), cancellationToken);
 
                 foreach (var section in chapter.Sections)
                 {
@@ -86,25 +84,29 @@ public sealed class ZhsRunner
                         exception is PlaywrightException or InvalidOperationException or TimeoutException &&
                         !_page.IsClosed)
                     {
-                        LogError($"智慧树小节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}");
-                        if (resolver.IsStudyVideo) return ChapterResult.Failed;
+                        await LogErrorWithPageAsync(
+                            $"智慧树小节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}",
+                            exception,
+                            cancellationToken: cancellationToken);
+                        if (resolver.IsStudyVideo) return false;
                     }
                 }
 
                 if (chapter.HasTest)
                 {
-                    if (!AnsweringEnabled)
+                    if (!_settings.AutoTest && !_settings.RandomTest)
                     {
                         LogInfo("跳过章节测试");
                         continue;
                     }
 
-                    await chapter.ExpandAsync(cancellationToken);
+                    await CreateStudyVideoPage().RunWithPopupHandlingAsync(
+                        () => chapter.ExpandAsync(cancellationToken), cancellationToken);
                     if (!await ProcessChapterTestAsync(
                             chapter.ChapterTest!,
                             cancellationToken))
                     {
-                        return ChapterResult.Failed;
+                        return false;
                     }
                 }
             }
@@ -116,14 +118,20 @@ public sealed class ZhsRunner
                 exception is PlaywrightException or InvalidOperationException or TimeoutException &&
                 !_page.IsClosed)
             {
-                LogError($"智慧树章节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}");
-                if (resolver.IsStudyVideo) return ChapterResult.Failed;
+                await LogErrorWithPageAsync(
+                    $"智慧树章节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}",
+                    exception,
+                    cancellationToken: cancellationToken);
+                if (resolver.IsStudyVideo) return false;
             }
         }
 
         LogInfo("智慧树课程处理完成");
-        return ChapterResult.Complete;
+        return true;
     }
+
+    private ZhsStudyVideoPage CreateStudyVideoPage() =>
+        new(_page, LogInfo, overlayInterceptor: _overlayInterceptor, settings: _settings);
 
     private async Task ProcessSectionAsync(
         ZhsPageResolver resolver,
@@ -132,7 +140,8 @@ public sealed class ZhsRunner
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        await chapter.ExpandAsync(cancellationToken);
+        var popups = CreateStudyVideoPage();
+        await popups.RunWithPopupHandlingAsync(() => chapter.ExpandAsync(cancellationToken), cancellationToken);
         if (_settings.JumpCompleted && await section.IsCompletedAsync(cancellationToken))
         {
             LogInfo("跳过已完成小节");
@@ -143,15 +152,15 @@ public sealed class ZhsRunner
         if (resolver.IsStudyVideo)
         {
             LogInfo($"正常播放：{await section.GetNameAsync()}");
-            await new ZhsStudyVideoPage(_page).PlaySectionAsync(section, _settings.IsMuted, cancellationToken);
+            await CreateStudyVideoPage().PlaySectionAsync(section, _settings.IsMuted, cancellationToken);
             LogInfo("目录已显示小节完成，继续后续任务");
             await Task.Delay(_settings.ChapterJumpInterval, cancellationToken);
             return;
         }
-        await section.ClickAsync(cancellationToken);
+        await popups.RunWithPopupHandlingAsync(() => section.ClickAsync(cancellationToken), cancellationToken);
         if (!await resolver.WaitForContentLoadAsync(cancellationToken))
         {
-            LogError("小节内容加载超时，已跳过当前小节");
+            await LogErrorWithPageAsync("小节内容加载超时，已跳过当前小节", cancellationToken: cancellationToken);
             return;
         }
 
@@ -170,18 +179,19 @@ public sealed class ZhsRunner
         {
             var finished = await video.TryFinishAsync(cancellationToken);
             LogInfo(finished
-                ? "操控视频进度成功，视频播放完毕"
+                ? "已快进至视频末尾，等待完成"
                 : "操控视频进度失败，继续正常播放");
         }
 
         if (!await video.WaitForEndAsync(
                 _settings.VideoPlayRate,
                 _settings.IsMuted,
-                cancellationToken: cancellationToken))
+                cancellationToken: cancellationToken,
+                handlePopups: () => popups.CloseStudyPopupsAsync(cancellationToken),
+                onPlaybackStalled: () => _overlayInterceptor.TryDiscoverAndDismissAsync(_page, "智慧树视频停滞", cancellationToken)))
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            // 与学习通同一安全标准：未确认播完就抛出，由 RunAsync 决定跳过或停止。
-            throw new TimeoutException("视频结束检测超时，未确认播放完成。");
+            await LogErrorWithPageAsync("视频结束检测超时，已继续处理后续小节", cancellationToken: cancellationToken);
+            return;
         }
 
         LogInfo("视频播放完毕");
@@ -203,12 +213,18 @@ public sealed class ZhsRunner
                 return true;
             }
             LogInfo("进入智慧树章节测试...");
-            if (chapterTest.IsStudyVideo)
+            var popups = CreateStudyVideoPage();
+            await popups.CloseStudyPopupsAsync(cancellationToken);
+            await popups.PauseAsync();
+            await popups.RunWithPopupHandlingAsync(async () =>
+                examPage = await chapterTest.OpenAsync(_page, cancellationToken), cancellationToken);
+            if (examPage is null) throw new InvalidOperationException("测试页面未打开");
+            if (chapterTest.IsWisdomMooc && await chapterTest.IsWisdomTestCompletedAsync(examPage, cancellationToken))
             {
-                await new ZhsStudyVideoPage(_page).CloseStudyPopupsAsync(cancellationToken);
-                await new ZhsStudyVideoPage(_page).PauseAsync();
+                LogInfo("该章节测试已完成，返回课程");
+                succeeded = true;
+                return true;
             }
-            examPage = await chapterTest.OpenAsync(_page, cancellationToken);
             var questionCount = await chapterTest.GetQuestionCountAsync(
                 examPage,
                 cancellationToken);
@@ -217,7 +233,7 @@ public sealed class ZhsRunner
 
             LogInfo($"检测到 {questionCount} 道智慧树章节测试题");
             IReadOnlyDictionary<string, IReadOnlyList<ZhsAnswerOption>>? chapterAnswers = null;
-            if (_settings.RegionScreenshot && !RandomTestActive)
+            if (_settings.RegionScreenshot && !_settings.RandomTest)
             {
                 chapterAnswers = await AnswerChapterAsync(chapterTest, examPage, questionCount, cancellationToken);
                 if (chapterAnswers is null)
@@ -248,10 +264,10 @@ public sealed class ZhsRunner
                 {
                     if (!chapterAnswers.TryGetValue(question.Key, out var answers))
                         return DisableAutoTest("区域截图后的题目发生变化，已停止答题");
-                    // 区域截图后切题可能重排选项，按选项 ID/内容重新映射，不沿用字母位置。
+                    // 新版按选项控件 ID 重映射；旧版保留正文匹配。
                     var selected = question.Answers.Where(option => answers.Any(answer =>
                         string.IsNullOrEmpty(answer.Value)
-                            ? option.Text == answer.Text
+                            ? (chapterTest.UsesModernExam ? option.Marker == answer.Marker : option.Text == answer.Text)
                             : option.Value == answer.Value && option.Text == answer.Text)).ToArray();
                     if (selected.Length != answers.Count)
                         return DisableAutoTest("区域截图后的选项发生变化，已停止答题");
@@ -261,9 +277,10 @@ public sealed class ZhsRunner
                 else if (!await AnswerQuestionAsync(question, index + 1, cancellationToken))
                     return false;
 
-                savedAnswers.Add(question.Key, await question.ReadAnswerStateAsync());
+                if (!chapterTest.UsesModernExam)
+                    savedAnswers.Add(question.Key, await question.ReadAnswerStateAsync());
                 processedCount++;
-                if (chapterAnswers is null && !RandomTestActive)
+                if (chapterAnswers is null && !_settings.RandomTest)
                     await Task.Delay(_settings.AiAnsweringInterval, cancellationToken);
                 var hasNextQuestion = await chapterTest.MoveNextOrSaveAsync(
                     examPage,
@@ -280,15 +297,16 @@ public sealed class ZhsRunner
                     $"智慧树章节测试题目数量异常：应处理 {questionCount} 题，实际处理 {processedCount} 题");
             }
 
-            await chapterTest.VerifySavedAnswersAsync(examPage, savedAnswers, cancellationToken);
+            if (!chapterTest.UsesModernExam)
+                await chapterTest.VerifySavedAnswersAsync(examPage, savedAnswers, cancellationToken);
             await chapterTest.SubmitAsync(
                 examPage,
                 _settings.PopupTimeout,
                 cancellationToken);
-            if (chapterTest.IsStudyVideo)
+            if (chapterTest.UsesModernExam)
             {
                 var score = await chapterTest.WaitForScoreAsync(examPage, cancellationToken);
-                LogInfo($"智慧树章节测试提交成功，成绩：{score}");
+                LogInfo(chapterTest.IsWisdomMooc ? $"智慧树章节测试提交成功（{score}）" : $"智慧树章节测试提交成功，成绩：{score}");
                 await chapterTest.ReturnFromScoreAsync(examPage, cancellationToken);
             }
             else LogInfo("智慧树章节测试提交成功");
@@ -300,10 +318,26 @@ public sealed class ZhsRunner
         {
             throw;
         }
+        catch (Exception exception) when (exception is ZhsExamPageUnavailableException ||
+            exception is PlaywrightException playwrightException &&
+            (ZhsExamPageOpening.IsTargetClosed(playwrightException) || ZhsExamPageOpening.IsNavigationInterrupted(playwrightException)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LogError($"智慧树章节测试页面关闭或跳转未完成，已停止本次课程任务；保留答题设置，请检查浏览器后重试。{exception.Message}");
+            return false;
+        }
         catch (Exception exception)
         {
-            return DisableAutoTest(
-                $"智慧树章节测试处理失败，已关闭自动答题：{exception}");
+            await LogErrorWithPageAsync(
+                $"智慧树章节测试处理失败，已关闭自动答题：{exception}",
+                exception,
+                examPage ?? _page,
+                cancellationToken);
+            if (_settings.RandomTest)
+                _settings.RandomTest = false;
+            else
+                _settings.AutoTest = false;
+            return false;
         }
         finally
         {
@@ -318,7 +352,7 @@ public sealed class ZhsRunner
                 }
                 catch (PlaywrightException exception)
                 {
-                    LogError($"返回智慧树课程页面失败：{exception}");
+                    await LogErrorWithPageAsync($"返回智慧树课程页面失败：{exception}", exception, examPage, cancellationToken);
                 }
             }
         }
@@ -329,10 +363,9 @@ public sealed class ZhsRunner
         int questionIndex,
         CancellationToken cancellationToken)
     {
-        if (RandomTestActive)
+        if (_settings.RandomTest)
             return await SelectRandomAnswersAsync(question, cancellationToken);
 
-        await question.WaitForContentAsync(cancellationToken);
         await question.LoadAsync(cancellationToken);
         var image = await question.CaptureImageAsync(cancellationToken);
         if (image is null)
@@ -351,13 +384,13 @@ public sealed class ZhsRunner
             question.AllowsMultipleAnswers);
         if (string.IsNullOrWhiteSpace(answer))
             return DisableAutoTest("AI 配置或回答异常，已关闭智慧树自动答题");
-
-        LogInfo(AnswerLogFormatter.Format(question.Number, questionIndex, answer));
         if (!AnswerMatcher.IsAnswerWithinOptions(
                 answer,
                 question.Answers.Select(option => option.Marker).ToArray(),
                 question.AllowsMultipleAnswers))
             return DisableAutoTest("AI 返回的答案包含不存在的选项或不符合题型，已关闭自动答题");
+
+        LogInfo(AnswerLogFormatter.Format(question.Number, questionIndex, answer));
         var selected = new List<ZhsAnswerOption>();
         foreach (var option in question.Answers)
         {
@@ -400,6 +433,11 @@ public sealed class ZhsRunner
         }
         var response = await _aiControlService.GetChapterAnswers(text, specs);
         cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(response))
+        {
+            DisableAutoTest("AI 配置或请求异常，未获取到答案（请检查 API Key、接口地址和模型名），已关闭智慧树自动答题");
+            return null;
+        }
         if (!ChapterAnswerParser.TryParse(response, specs, out var answers))
         {
             DisableAutoTest("智慧树整份试卷答案的题号或选项不匹配，未填写或提交，已停止答题");
@@ -418,7 +456,7 @@ public sealed class ZhsRunner
             question.Answers.Count,
             question.AllowsMultipleAnswers);
         if (selectedIndexes.Count == 0)
-            return DisableAutoTest("未识别到智慧树题目选项，已关闭自动答题");
+            return DisableRandomTest("未识别到智慧树题目选项，已关闭随机答题");
 
         await question.ApplyAnswersAsync(selectedIndexes.Select(index => question.Answers[index]).ToArray(), cancellationToken);
 
@@ -427,12 +465,41 @@ public sealed class ZhsRunner
     }
 
     private bool DisableAutoTest(string message)
-        => _answering.Disable(message, LogError);
+    {
+        // 章节加载、切题、提交等共用流程也可能由随机答题触发。
+        if (_settings.RandomTest)
+            return DisableRandomTest(message.Replace("自动答题", "随机答题", StringComparison.Ordinal));
+        _settings.AutoTest = false;
+        LogError(message);
+        return false;
+    }
+
+    private bool DisableRandomTest(string message)
+    {
+        _settings.RandomTest = false;
+        LogError(message);
+        return false;
+    }
 
     private void LogInfo(string message) =>
         _logService.AddLog(LogLevel.Info, LogSource, message);
 
     private void LogError(string message) =>
         _logService.AddLog(LogLevel.Error, LogSource, message);
+
+    private Task<ErrorDiagnosticResult> LogErrorWithPageAsync(
+        string message,
+        Exception? exception = null,
+        IPage? targetPage = null,
+        CancellationToken cancellationToken = default) =>
+        PageErrorDiagnostics.ReportErrorAsync(
+            targetPage ?? _page,
+            _settings,
+            _logService,
+            LogSource,
+            message,
+            exception,
+            LearningPlatformCatalog.ZhiHuiShu,
+            cancellationToken);
 
 }

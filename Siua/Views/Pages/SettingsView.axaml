@@ -1,156 +1,202 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:suki="clr-namespace:SukiUI.Controls;assembly=SukiUI"
              xmlns:vm="using:Siua.ViewModels"
-             xmlns:p="https://github.com/kikipoulet/SukiUI" 
+             xmlns:ctrl="using:Siua.Controls"
              xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
-             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-             x:DataType="vm:SettingsViewModel"
-             x:Class="Siua.Views.Pages.SettingsView"><Grid>
-        <ScrollViewer IsVisible="{Binding IsOverview}" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="26" Spacing="18" MaxWidth="900" HorizontalAlignment="Stretch">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="偏好设置" FontSize="27" FontWeight="SemiBold"/>
-                    <TextBlock Text="管理浏览器、课程来源与 AI 能力" FontSize="14"
-                               Foreground="{DynamicResource SukiLowText}"/>
+             x:Class="Siua.Views.Pages.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <Grid>
+    <!-- Settings Overview -->
+    <ScrollViewer IsVisible="{Binding IsOverview}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="32,4,32,28" Spacing="16">
+        <ctrl:TuiPageHeader Title="常规设置"
+                            Subtitle="设置界面主题、浏览器与基础参数，修改自动保存"/>
+
+        <!-- Panel 1: Appearance & Theme -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <TextBlock Text="主题" Classes="section-title" Margin="20,16,20,12"/>
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14" Title="颜色模式" Description="支持浅色、深色以及跟随系统外观">
+              <Border Classes="tui-segments">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsLightTheme}"
+                          Content="浅色"
+                          Command="{Binding SetThemeModeCommand}"
+                          CommandParameter="Light"/>
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsDarkTheme}"
+                          Content="深色"
+                          Command="{Binding SetThemeModeCommand}"
+                          CommandParameter="Dark"/>
+                  <Button Classes="tui-seg"
+                          Classes.active="{Binding IsSystemTheme}"
+                          Content="跟随系统"
+                          Command="{Binding SetThemeModeCommand}"
+                          CommandParameter="System"/>
                 </StackPanel>
+              </Border>
+            </ctrl:TuiSettingRow>
 
-                <suki:GlassCard CornerRadius="14">
-                    <StackPanel Spacing="16">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
-                            <icons:MaterialIcon Kind="Web" Width="21" Height="21" Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <TextBlock Text="课程与浏览器" FontSize="17" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Earth" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="自动化浏览器" FontWeight="SemiBold"/>
-                                <TextBlock Text="用于登录平台和执行学习任务" FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <ComboBox Grid.Column="2" Width="160" ItemsSource="{Binding Browsers}" SelectedItem="{Binding CurrentBrowser}"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="ViewDashboard" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1"><TextBlock Text="当前平台" FontWeight="SemiBold"/><TextBlock Text="在课程工作台中切换平台" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding Settings.CurrentPlatform}"
-                                       FontWeight="SemiBold" Foreground="{DynamicResource SukiPrimaryColor}"
-                                       VerticalAlignment="Center" Margin="12,0"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="BookOpenVariant" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1"><TextBlock Text="课程地址" FontWeight="SemiBold"/><TextBlock Text="维护当前平台需要处理的课程链接" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <Button Grid.Column="2" Classes="Flat" Content="管理课程" Command="{Binding ShowCourseListCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=ArrowRight}"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Account" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="账号管理" FontWeight="SemiBold"/>
-                                <TextBlock Text="维护当前平台的自动登录账号" FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <Button Grid.Column="2" Classes="Flat" Content="管理账号" Command="{Binding ShowAccountListCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=ArrowRight}"/>
-                        </Grid>
-                    </StackPanel>
-                </suki:GlassCard>
+            <Border Classes="tui-divider"/>
 
-                <suki:GlassCard CornerRadius="14">
-                    <StackPanel Spacing="16">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
-                            <icons:MaterialIcon Kind="Web" Width="21" Height="21"
-                                                Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Pix2Text 本地服务" FontSize="17" FontWeight="SemiBold"/>
-                                <TextBlock Text="配置 OCR 服务的监听端点与连接地址" FontSize="12"
-                                           Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                        </StackPanel>
+            <ctrl:TuiSettingRow Margin="20,14" Title="强调色" Description="默认跟随主题前景色，也可选用独立强调色">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentNeutral}"
+                        Background="{DynamicResource TuiText}"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="neutral"
+                        ToolTip.Tip="中性"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentBlue}"
+                        Background="#3B82F6"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="blue"
+                        ToolTip.Tip="蓝色"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentPurple}"
+                        Background="#8B5CF6"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="purple"
+                        ToolTip.Tip="紫色"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentGreen}"
+                        Background="#22A35A"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="green"
+                        ToolTip.Tip="绿色"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentOrange}"
+                        Background="#F0882A"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="orange"
+                        ToolTip.Tip="橙色"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentPink}"
+                        Background="#E5508A"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="pink"
+                        ToolTip.Tip="粉色"/>
+                <Button Classes="tui-swatch"
+                        Classes.active="{Binding IsAccentRed}"
+                        Background="#E5484D"
+                        Command="{Binding SetAccentColorCommand}"
+                        CommandParameter="red"
+                        ToolTip.Tip="红色"/>
+              </StackPanel>
+            </ctrl:TuiSettingRow>
+          </StackPanel>
+        </Border>
 
-                        <Grid ColumnDefinitions="Auto,*,220" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Web" Width="22" Height="22"
-                                                Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="监听 IP" FontWeight="SemiBold"/>
-                                <TextBlock Text="支持 IPv4 与 IPv6，默认仅监听本机回环地址"
-                                           FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <TextBox Grid.Column="2" Height="36" Width="150" HorizontalAlignment="Right"
-                                     Text="{Binding Settings.Pix2TextHost}"
-                                     Watermark="127.0.0.1" TextAlignment="Center"/>
-                        </Grid>
+        <!-- Panel 2: Browser & Service Parameters -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <TextBlock Text="运行参数" Classes="section-title" Margin="20,16,20,12"/>
+            <Border Classes="tui-divider"/>
 
-                        <Separator/>
+            <ctrl:TuiSettingRow Margin="20,14" Title="浏览器" Description="登录平台和执行课程任务时启动的浏览器内核">
+              <ComboBox Width="180"
+                        ItemsSource="{Binding Browsers}"
+                        SelectedItem="{Binding CurrentBrowser}"/>
+            </ctrl:TuiSettingRow>
 
-                        <Grid ColumnDefinitions="Auto,*,120" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Timer" Width="22" Height="22"
-                                                Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="监听端口" FontWeight="SemiBold"/>
-                                <TextBlock Text="用于健康检查和 Pix2Text OCR 请求"
-                                           FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <TextBox Grid.Column="2" Height="36"
-                                     Text="{Binding Settings.Pix2TextPort}"
-                                     Watermark="8503" TextAlignment="Center"/>
-                        </Grid>
+            <Border Classes="tui-divider"/>
 
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                            <icons:MaterialIcon Kind="InformationOutline" Width="16" Height="16"
-                                                Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <TextBlock Text="{Binding Pix2TextEndpointDescription}" FontSize="12"
-                                       Foreground="{DynamicResource SukiLowText}"/>
-                        </StackPanel>
-                    </StackPanel>
-                </suki:GlassCard>
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="Pix2Text 地址"
+                                Description="{Binding Pix2TextEndpointDescription}">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBox Width="156" Text="{Binding Settings.Pix2TextHost}" PlaceholderText="127.0.0.1"/>
+                <TextBlock Text=":" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Width="84" Text="{Binding Settings.Pix2TextPort}" PlaceholderText="8503" TextAlignment="Center"/>
+              </StackPanel>
+            </ctrl:TuiSettingRow>
 
-                <suki:GlassCard CornerRadius="14">
-                    <StackPanel Spacing="16">
-                        <StackPanel Orientation="Horizontal" Spacing="9">
-                            <icons:MaterialIcon Kind="Robot" Width="21" Height="21" Foreground="{DynamicResource SukiPrimaryColor}"/>
-                            <TextBlock Text="AI 与答题" FontSize="17" FontWeight="SemiBold"/>
-                        </StackPanel>
-                        <Grid ColumnDefinitions="Auto,*,180" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="RobotLove" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="当前模型" FontWeight="SemiBold"/>
-                                <TextBlock Text="用于答案分析与图像识别" FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <TextBox Grid.Column="2" IsReadOnly="True" Text="{Binding Settings.CurrentAi.ModelName}" Watermark="尚未配置" TextAlignment="Center"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,120" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Timer" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1"><TextBlock Text="答题请求间隔" FontWeight="SemiBold"/><TextBlock Text="请按服务商每分钟请求限制填写（ms）" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <TextBox Grid.Column="2" Text="{Binding Settings.AiAnsweringInterval}" TextAlignment="Center"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Camera" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="区域截图" FontWeight="SemiBold"/>
-                                <TextBlock Text="整份章节测试一次截图、批量答题；关闭时逐题截图" FontSize="12"
-                                           TextWrapping="Wrap" Foreground="{DynamicResource SukiLowText}"/>
-                            </StackPanel>
-                            <ToggleButton Grid.Column="2" Classes="Switch" IsChecked="{Binding Settings.RegionScreenshot, Mode=TwoWay}" VerticalAlignment="Center"/>
-                        </Grid>
-                        <Separator/>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="13">
-                            <icons:MaterialIcon Kind="Tune" Width="22" Height="22" Foreground="{DynamicResource SukiLowText}"/>
-                            <StackPanel Grid.Column="1"><TextBlock Text="模型连接设置" FontWeight="SemiBold"/><TextBlock Text="选择服务商并填写 API Key 与模型名称" FontSize="12" Foreground="{DynamicResource SukiLowText}"/></StackPanel>
-                            <Button Grid.Column="2" Classes="Flat" Content="配置模型" Command="{Binding ShowAiSettingCommand}"
-                                    p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=ArrowRight}"/>
-                        </Grid>
-                    </StackPanel>
-                </suki:GlassCard>
-            </StackPanel>
-        </ScrollViewer>
+            <Border Classes="tui-divider"/>
 
-        <ContentControl IsVisible="{Binding IsSubPageOpen}" Content="{Binding ActiveSubPage}"/>
-    </Grid>
-    
+            <ctrl:TuiSettingRow Margin="20,14" Title="AI 请求间隔（ms）" Description="两次 AI 请求之间的延时，按模型服务商速率限制设置">
+              <TextBox Width="110" Text="{Binding Settings.AiAnsweringInterval}" TextAlignment="Center"/>
+            </ctrl:TuiSettingRow>
+          </StackPanel>
+        </Border>
+
+        <!-- Panel 2.5: Window & Background Behavior -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <TextBlock Text="窗口与后台" Classes="section-title" Margin="20,16,20,12"/>
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="关闭窗口时最小化到系统托盘"
+                                Description="点击右上角关闭按钮时不退出程序，隐藏到系统托盘继续执行后台或定时任务">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.MinimizeToTrayOnClose}"/>
+            </ctrl:TuiSettingRow>
+
+            <Border Classes="tui-divider"/>
+
+            <ctrl:TuiSettingRow Margin="20,14"
+                                Title="挂机期间阻止系统自动休眠"
+                                Description="有刷课任务运行或有已启用的定时任务等待触发时，自动阻止系统进入睡眠">
+              <ctrl:TuiSwitch IsChecked="{Binding Settings.PreventSleepWhileActive}"/>
+            </ctrl:TuiSettingRow>
+          </StackPanel>
+        </Border>
+
+        <!-- Panel 3: Quick Navigation Rows -->
+        <Border Classes="tui-panel" Padding="0">
+          <StackPanel>
+            <TextBlock Text="快捷入口" Classes="section-title" Margin="20,16,20,12"/>
+            <Border Classes="tui-divider"/>
+
+            <Button Classes="tui-row-link" Command="{Binding ShowCourseListCommand}">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="课程管理" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Settings.CurrentPlatform, StringFormat=当前平台：{0}}" Classes="muted" FontSize="12"/>
+                </StackPanel>
+                <icons:MaterialIcon Grid.Column="1" Kind="ChevronRight" Width="17" Height="17"
+                                    Foreground="{DynamicResource TuiSubtle}" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+
+            <Border Classes="tui-divider"/>
+
+            <Button Classes="tui-row-link" Command="{Binding ShowAccountListCommand}">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="账号管理" FontWeight="SemiBold"/>
+                  <TextBlock Text="管理平台账号与本地加密 Cookies" Classes="muted" FontSize="12"/>
+                </StackPanel>
+                <icons:MaterialIcon Grid.Column="1" Kind="ChevronRight" Width="17" Height="17"
+                                    Foreground="{DynamicResource TuiSubtle}" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+
+            <Border Classes="tui-divider"/>
+
+            <Button Classes="tui-row-link" Command="{Binding ShowAiSettingCommand}">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="AI 模型" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Settings.CurrentAi.ModelName, TargetNullValue=尚未配置模型}"
+                             Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <icons:MaterialIcon Grid.Column="1" Kind="ChevronRight" Width="17" Height="17"
+                                    Foreground="{DynamicResource TuiSubtle}" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Nested Subpage Host -->
+    <ContentControl IsVisible="{Binding IsSubPageOpen}"
+                    Content="{Binding ActiveSubPage}"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"/>
+  </Grid>
 </UserControl>
