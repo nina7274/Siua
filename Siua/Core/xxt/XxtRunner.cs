@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,66 +22,218 @@ public sealed class XxtRunner
     private readonly IPage _page;
     private readonly GlobalSettings _settings;
     private readonly ILogService _logService;
+    private string? _lastFailureUrl;
+    private int _failureRetries;
+    private int _emptyChapterSkips;
+    private readonly HashSet<string> _processedChapterIdentities = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _chapterAudioSources = new(StringComparer.Ordinal);
+    private readonly StringBuilder _chapterTranscript = new();
+    private readonly Dictionary<string, string> _transcriptsByAudioUrl = new(StringComparer.Ordinal);
     private readonly Pix2TextService _ocrService;
     private readonly AiControlService _aiControlService;
+    private readonly SpeechTranscriptionService _speechService;
+    private readonly AnsweringPolicy _answering;
+
+    private bool RandomTestActive => _answering.RandomTestActive;
+    private bool AnsweringEnabled => _answering.AnsweringEnabled;
 
     public XxtRunner(
         IPage page,
         GlobalSettings settings,
         ILogService logService,
         Pix2TextService ocrService,
-        AiControlService aiControlService)
+        AiControlService aiControlService,
+        SpeechTranscriptionService speechService)
     {
         _page = page;
         _settings = settings;
         _logService = logService;
         _ocrService = ocrService;
         _aiControlService = aiControlService;
+        _speechService = speechService;
+        _answering = new AnsweringPolicy(settings);
     }
 
-    public async Task<bool> RunAsync(CancellationToken cancellationToken = default)
+    public async Task<ChapterResult> RunAsync(CancellationToken cancellationToken = default)
     {
         XxtChapterContext? chapter = null;
         try
         {
+            _chapterTranscript.Clear();
+            _chapterAudioSources.Clear();
             cancellationToken.ThrowIfCancellationRequested();
             await _page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
             var resolver = new XxtPageResolver(_page, _settings, _logService);
             if (!await resolver.WaitLoadingAsync(cancellationToken))
             {
-                return false;
+                return ChapterResult.Failed;
+            }
+
+            // 新版 cards iframe 偶发整页空壳：检测到空内容时刷新整页重试（最多 3 次）。
+            // 内容出现需要时间（内部 iframe 链式加载），先等待渲染再判定，避免把加载中误判为空壳。
+            var shellState = await _page.EvaluateAsync<string?>(@"() => new Promise(resolve => {
+                const started = Date.now();
+                const frameText = (win, depth) => {
+                    let total = 0;
+                    try {
+                        const d = win.document;
+                        if (d && d.body) total += d.body.innerText.length;
+                    } catch (e) { return 0; }
+                    if (depth < 4) {
+                        for (let i = 0; i < win.frames.length; i++) {
+                            try { total += frameText(win.frames[i], depth + 1); } catch (e) {}
+                        }
+                    }
+                    return total;
+                };
+                const check = () => {
+                    // 测验内容常在第二层 iframe 里，必须递归所有同源子 frame。
+                    const f = document.querySelector('div.course_main iframe');
+                    if (f && f.contentWindow && frameText(f.contentWindow, 0) > 0) { resolve('CONTENT'); return; }
+                    if (Date.now() - started > 20000) { resolve('EMPTY'); return; }
+                    setTimeout(check, 1000);
+                };
+                check();
+            })");
+            if (shellState != "EMPTY")
+            {
+                _emptyChapterSkips = 0;
+            }
+            if (shellState == "EMPTY")
+            {
+                _failureRetries = _lastFailureUrl == _page.Url ? _failureRetries + 1 : 1;
+                _lastFailureUrl = _page.Url;
+                if (_failureRetries >= 3)
+                {
+                    // 已完成或无任务的章节，超星 cards 页面内容为空：跳到下一节而不是终止。
+                    // 连续多章全空才停，防止把风控空页面误当正常章节快速跳过。
+                    _emptyChapterSkips++;
+                    if (_emptyChapterSkips >= 10)
+                    {
+                        LogError($"连续{_emptyChapterSkips}个章节无内容，疑似风控拦截，当前任务已停止");
+                        return ChapterResult.Failed;
+                    }
+                    LogInfo($"章节无内容（可能已完成或无任务点），跳到下一节（连续第{_emptyChapterSkips}章）...");
+                    var skipChapter = new XxtChapterContext(_page, resolver.MainFrame, cancellationToken);
+                    try
+                    {
+                        if (!await resolver.NextPageAsync(skipChapter.Token, beforeNavigation: () =>
+                            {
+                                skipChapter.Token.ThrowIfCancellationRequested();
+                                skipChapter.StopObserving();
+                            }))
+                            return ChapterResult.Complete;
+                    }
+                    finally { skipChapter.Dispose(); }
+                    _lastFailureUrl = null;
+                    _failureRetries = 0;
+                    await Task.Delay(_settings.ChapterJumpInterval, cancellationToken);
+                    return ChapterResult.Continue;
+                }
+                LogInfo($"章节内容加载为空壳，刷新整页重试（第{_failureRetries}次）...");
+                await _page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                return ChapterResult.Continue;
             }
 
             chapter = new XxtChapterContext(_page, resolver.MainFrame, cancellationToken);
             var chapterToken = chapter.Token;
             await resolver.ResolvePageAsync(chapterToken);
             chapterToken.ThrowIfCancellationRequested();
-            if (resolver.HasResolutionErrors && (_settings.AutoTest || _settings.RandomTest))
+            if (resolver.HasResolutionErrors)
             {
                 LogError("课程任务未能完整解析，已停止以避免漏掉章节测试");
-                return false;
+                return ChapterResult.Failed;
             }
 
-            if (resolver.HasTest && (_settings.AutoTest || _settings.RandomTest) &&
+            if (resolver.HasTest && AnsweringEnabled &&
                 !await ProcessTestsAsync(resolver, chapterToken))
             {
-                return false;
+                return ChapterResult.Failed;
             }
 
             if (!await ProcessVideosAsync(resolver.Videos, chapterToken))
-                return false;
-            await ProcessDocumentsAsync(resolver.Docs, chapterToken);
+                return ChapterResult.Failed;
+            if (!await ProcessDocumentsAsync(resolver.Docs, chapterToken))
+                return ChapterResult.Failed;
+            if (!await ProcessZtTasksAsync(resolver.ZtTasks, chapterToken))
+                return ChapterResult.Failed;
 
-            chapterToken.ThrowIfCancellationRequested();
-            if (!await resolver.NextPageAsync(chapterToken, beforeNavigation: () =>
+            // The test card is a separate outer tab; switch only after task cards.
+            if (await resolver.HasTestTabAsync(cancellationToken))
+            {
+                LogInfo("检测到章节测验标签，切换到测验卡片");
+                chapter.StopObserving();
+                chapter.Dispose();
+                chapter = null;
+
+                if (!await resolver.OpenTestTabAsync(cancellationToken))
                 {
-                    chapterToken.ThrowIfCancellationRequested();
-                    chapter.StopObserving();
-                }))
-                return false;
+                    LogError("章节测验标签切换失败，当前任务已停止");
+                    return ChapterResult.Failed;
+                }
+
+                chapter = new XxtChapterContext(_page, resolver.MainFrame, cancellationToken);
+                var testToken = chapter.Token;
+                await resolver.ResolvePageAsync(testToken);
+                testToken.ThrowIfCancellationRequested();
+                if (resolver.HasResolutionErrors)
+                {
+                    LogError("章节测验未能完整解析，已停止以避免漏题");
+                    return ChapterResult.Failed;
+                }
+
+                if (resolver.HasTest && AnsweringEnabled &&
+                    !await ProcessTestsAsync(resolver, testToken))
+                {
+                    return ChapterResult.Failed;
+                }
+            }
+
+            var navigationToken = chapter!.Token;
+            navigationToken.ThrowIfCancellationRequested();
+            var chapterIdentity = await resolver.GetChapterIdentityAsync();
+            if (!string.IsNullOrWhiteSpace(chapterIdentity) &&
+                _processedChapterIdentities.Contains(chapterIdentity))
+            {
+                LogError($"检测到同一章节被重复处理（{chapterIdentity}），已停止以避免死循环");
+                return ChapterResult.Failed;
+            }
+            try
+            {
+                if (!await resolver.NextPageAsync(navigationToken, beforeNavigation: () =>
+                    {
+                        navigationToken.ThrowIfCancellationRequested();
+                        chapter.StopObserving();
+                    }))
+                    return ChapterResult.Failed;
+            }
+            catch (InvalidOperationException exception) when (
+                exception.Message.Contains("任务点未完成", StringComparison.Ordinal))
+            {
+                // 附件已放行但章节测验还没做：直接打开课程树里的待完成测验，而不是停整章。
+                LogInfo("平台提示章节任务点未完成，正在打开待完成的章节测验");
+                if (!await resolver.OpenPendingTestNodeAsync(cancellationToken))
+                {
+                    LogError("未找到可打开的待完成章节测验，已停止");
+                    return ChapterResult.Failed;
+                }
+                if (resolver.HasTest && AnsweringEnabled)
+                {
+                    LogInfo("已接管待完成测验的答题页面");
+                    if (!await ProcessTestsAsync(resolver, cancellationToken))
+                        return ChapterResult.Failed;
+                }
+                LogInfo("已打开待完成测验，将重新解析并答题");
+                return ChapterResult.Continue;
+            }
+            // 只有真正进入下一节后才把旧章节记为已处理；提交后页面短暂停留不能误判死循环。
+            if (!string.IsNullOrWhiteSpace(chapterIdentity) && !resolver.LastNavigationSameChapter)
+                _processedChapterIdentities.Add(chapterIdentity);
             LogInfo("已进入下一节");
+            _lastFailureUrl = null;
+            _failureRetries = 0;
             await Task.Delay(_settings.ChapterJumpInterval, cancellationToken);
-            return true;
+            return ChapterResult.Continue;
         }
         catch (Exception exception) when (chapter is { HasChanged: true } && !_page.IsClosed &&
             exception is OperationCanceledException or PlaywrightException or TimeoutException or InvalidOperationException)
@@ -87,7 +241,7 @@ public sealed class XxtRunner
             // 结束旧章节，交给主循环重新解析当前页面；不得继续点击旧章节的“下一节”。
             cancellationToken.ThrowIfCancellationRequested();
             LogInfo("检测到章节切换，正在重新加载当前章节...");
-            return true;
+            return ChapterResult.Continue;
         }
         catch (OperationCanceledException)
         {
@@ -96,8 +250,18 @@ public sealed class XxtRunner
         catch (Exception exception) when (
             exception is PlaywrightException or TimeoutException && !_page.IsClosed)
         {
-            LogError($"学习通页面处理失败，当前任务已停止：{exception}");
-            return false;
+            // Frame detached、瞬时加载失败等竞态：重试当前章节，最多 3 次后停止。
+            _failureRetries = _lastFailureUrl == _page.Url ? _failureRetries + 1 : 1;
+            _lastFailureUrl = _page.Url;
+            if (_failureRetries >= 3)
+            {
+                LogError($"学习通页面处理失败，已重试{_failureRetries}次，当前任务已停止：{exception}");
+                return ChapterResult.Failed;
+            }
+            LogInfo($"页面处理出现瞬时错误，第{_failureRetries}次重试当前章节：{exception.Message}");
+            try { await _page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded }); }
+            catch { /* 刷新失败交给下一轮重试 */ }
+            return ChapterResult.Continue;
         }
         finally { chapter?.Dispose(); }
     }
@@ -116,6 +280,9 @@ public sealed class XxtRunner
 
                 LogInfo("播放视频中...");
                 await video.InitializeAsync(cancellationToken);
+                var transcript = await video.GetTranscriptAsync(cancellationToken);
+                if (!string.IsNullOrWhiteSpace(transcript))
+                    _chapterTranscript.AppendLine(transcript);
                 await video.PlayAsync(cancellationToken);
 
                 if (_settings.TryFinishVideo)
@@ -152,12 +319,12 @@ public sealed class XxtRunner
         return true;
     }
 
-    private async Task ProcessDocumentsAsync(
+    private async Task<bool> ProcessDocumentsAsync(
         IReadOnlyList<XxtDocument> documents,
         CancellationToken cancellationToken)
     {
         if (documents.Count == 0)
-            return;
+            return true;
 
         LogInfo("检测到文档...");
         foreach (var document in documents)
@@ -165,9 +332,26 @@ public sealed class XxtRunner
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_settings.JumpCompleted && await document.IsCompletedAsync())
+                await document.ReadRequirementsAsync(cancellationToken);
+                if (_settings.JumpCompleted && document.MinimumStay == TimeSpan.Zero &&
+                    await document.IsCompletedAsync())
                     continue;
 
+                if (document.IsInnerBook)
+                {
+                    LogInfo($"教材要求至少停留 {document.MinimumStay.TotalSeconds:0} 秒，并阅读到任务目标页");
+                    await document.CompleteInnerBookAsync(cancellationToken);
+                    LogInfo("教材任务点已完成");
+                    continue;
+                }
+
+                if (document.MinimumStay == TimeSpan.Zero && document.HasInstructionRegion)
+                {
+                    LogInfo("正在通过 Pix2Text 补充识别页面阅读要求...");
+                    await document.ReadVisualRequirementsAsync(_ocrService.RecognizeAsync, cancellationToken);
+                }
+                if (document.MinimumStay > TimeSpan.Zero)
+                    LogInfo($"页面要求至少停留 {document.MinimumStay.TotalSeconds:0} 秒，将累计停留后检查任务状态");
                 LogInfo("完成文档中...");
                 await document.ScrollToEndAsync(cancellationToken);
                 LogInfo(document.IsCompleted ? "完成文档" : "文档已浏览（无任务点标记）");
@@ -179,9 +363,39 @@ public sealed class XxtRunner
             catch (Exception exception) when (exception is PlaywrightException or TimeoutException && !_page.IsClosed)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                LogError($"文档处理失败，已跳过当前任务点：{exception}");
+                LogError($"文档任务未完成，已停止本章：{exception}{Environment.NewLine}脱敏诊断：{await document.GetDiagnosticAsync()}");
+                return false;
             }
         }
+        return true;
+    }
+
+    private async Task<bool> ProcessZtTasksAsync(
+        IReadOnlyList<XxtZtTask> tasks,
+        CancellationToken cancellationToken)
+    {
+        if (tasks.Count == 0) return true;
+        foreach (var task in tasks)
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                LogInfo("检测到专题翻页任务，正在模拟翻页...");
+                await task.CompleteAsync(cancellationToken);
+                LogInfo("专题翻页任务已完成");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is PlaywrightException or TimeoutException)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                LogError($"专题翻页任务未完成，已停止本章：{exception}");
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task<bool> ProcessTestsAsync(
@@ -199,7 +413,7 @@ public sealed class XxtRunner
                     await chapterTest.LoadQuestionsAsync(cancellationToken);
                     if (chapterTest.IsCompleted)
                     {
-                        LogInfo($"该章节测试{chapterTest.SubmissionStatus}，无需重复答题");
+                        LogInfo($"该章节测试{chapterTest.SubmissionStatus}，无需重复答题（{chapterTest.SourceUrl}）");
                         break;
                     }
 
@@ -209,7 +423,10 @@ public sealed class XxtRunner
                         return false;
                     }
 
-                    if (_settings.RegionScreenshot && !_settings.RandomTest)
+                    if (!await PrepareListeningContextAsync(chapterTest, cancellationToken))
+                        return false;
+
+                    if (_settings.RegionScreenshot && !RandomTestActive)
                     {
                         if (!await AnswerChapterAsync(chapterTest, cancellationToken))
                             return false;
@@ -221,13 +438,13 @@ public sealed class XxtRunner
                         {
                             if (!await AnswerQuestionAsync(chapterTest.Questions[index], index + 1, cancellationToken))
                                 return false;
-                            if (!_settings.RandomTest)
+                            if (!RandomTestActive)
                                 await Task.Delay(_settings.AiAnsweringInterval, cancellationToken);
                         }
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (_settings.RandomTest)
+                    if (RandomTestActive)
                     {
                         await chapterTest.VerifyQuestionListAsync(cancellationToken);
                         for (var index = 0; index < chapterTest.Questions.Count; index++)
@@ -251,7 +468,9 @@ public sealed class XxtRunner
                     }
                     LogInfo("正在提交章节测试...");
                     await chapterTest.SubmitAnswerAsync(cancellationToken);
-                    var submitted = await resolver.ConfirmTestSubmissionAsync(cancellationToken);
+                    var submitted = await chapterTest.ConfirmSubmissionAsync(cancellationToken);
+                    if (!submitted)
+                        submitted = await resolver.ConfirmTestSubmissionAsync(cancellationToken);
                     if (submitted)
                     {
                         LogInfo("已确认提交，正在检查提交结果...");
@@ -259,9 +478,9 @@ public sealed class XxtRunner
                     }
                     if (!submitted)
                     {
-                        if (!_settings.RandomTest || retries >= 5)
+                        if (!RandomTestActive || retries >= 5)
                         {
-                            LogError(_settings.RandomTest
+                            LogError(RandomTestActive
                                 ? "随机答题重做 5 次后仍未达到及格线，已停止，请手动检查测试"
                                 : "章节测试未达到及格线，已停止，请手动检查测试");
                             return false;
@@ -292,19 +511,61 @@ public sealed class XxtRunner
         return true;
     }
 
+    private async Task<bool> PrepareListeningContextAsync(
+        XxtChapterTest chapterTest,
+        CancellationToken cancellationToken)
+    {
+        if (RandomTestActive) return true;
+        var sources = await chapterTest.GetAudioSourcesAsync(cancellationToken);
+        if (sources.Count == 0) return true;
+
+        foreach (var source in sources)
+        {
+            if (!_chapterAudioSources.Add(source)) continue;
+            if (_transcriptsByAudioUrl.TryGetValue(source, out var cachedTranscript))
+            {
+                _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(cachedTranscript);
+                continue;
+            }
+            LogInfo("检测到课程音频，先转写再回答相关题目");
+            var audio = await _speechService.DownloadAudioAsync(
+                _page.Context.APIRequest, source, chapterTest.SourceUrl, cancellationToken);
+            if (audio is null || audio.Length == 0)
+            {
+                DisableAutoTest("听力音频下载失败，已关闭自动答题并停止提交");
+                return false;
+            }
+
+            var extension = Path.GetExtension(new Uri(source).AbsolutePath);
+            var transcript = await _speechService.TranscribeAsync(audio, extension, cancellationToken);
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                DisableAutoTest("听力音频未完成本地转写，已关闭自动答题并停止提交");
+                return false;
+            }
+            _transcriptsByAudioUrl[source] = transcript;
+            _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(transcript);
+        }
+        return true;
+    }
+
     private async Task<bool> AnswerQuestionAsync(
         XxtQuestion question,
         int questionIndex,
         CancellationToken cancellationToken)
     {
-        if (_settings.RandomTest)
+        if (RandomTestActive)
             return await FillRandomQuestionAsync(question, questionIndex, cancellationToken, prepare: true);
         await question.LoadAnswersAsync(cancellationToken);
 
         if (question.IsFillInBlank && question.BlankCount == 0)
             return DisableAutoTest("已识别为填空题，但未找到可填写的答题框，已关闭自动答题");
 
-        if (!question.IsFillInBlank && !question.IsTextAnswer && question.Answers.Count == 0)
+        if (question.IsMatching && question.MatchRowCount == 0)
+            return DisableAutoTest("已识别为连线题，但未找到可选择的匹配行，已关闭自动答题");
+
+        if (!question.IsFillInBlank && !question.IsTextAnswer && !question.IsMatching &&
+            question.Answers.Count == 0)
             return DisableAutoTest($"题型 {question.QuestionType ?? "未知"} 未识别到支持的答题控件，请手动处理，已关闭自动答题");
 
         byte[] image;
@@ -322,21 +583,40 @@ public sealed class XxtRunner
         }
 
         var questionText = await _ocrService.RecognizeAsync(image, cancellationToken);
-
+        if (questionText is null)
+        {
+            // 识别服务失效时 RecognizeAsync 已停掉坏进程，重试一次拉起干净实例。
+            await Task.Delay(1000, cancellationToken);
+            questionText = await _ocrService.RecognizeAsync(image, cancellationToken);
+        }
         if (questionText is null)
         {
             return DisableAutoTest("OCR 识图异常，已关闭自动答题并结束刷课");
         }
 
+        var context = _chapterTranscript.Length > 0 ? _chapterTranscript.ToString() : null;
         var answer = question.IsTextAnswer
-            ? await _aiControlService.GetTextAnswer(questionText)
+            ? await _aiControlService.GetTextAnswer(questionText, context)
+            : question.IsMatching
+            ? await _aiControlService.GetMatchingAnswer(
+                question.Title,
+                question.MatchRowCount, question.MatchOptionValues, context)
             : question.IsFillInBlank
-            ? await _aiControlService.GetFillInBlankAnswer(questionText, question.BlankCount)
-            : await _aiControlService.GetAnswer(questionText);
+            ? await _aiControlService.GetFillInBlankAnswer(questionText, question.BlankCount, context)
+            : question.QuestionType == "3"
+            ? await _aiControlService.GetJudgementAnswer(questionText, context)
+            : await _aiControlService.GetAnswer(
+                questionText,
+                question.Answers.Select(option => (option.Marker, option.Text)).ToArray(),
+                question.AllowsMultipleAnswers,
+                context);
         if (string.IsNullOrWhiteSpace(answer))
-            return DisableAutoTest("AI 配置异常，已关闭自动答题");
+            return DisableAutoTest(context is null
+                ? "AI 配置异常，已关闭自动答题"
+                : "AI 未能从课程转写中返回有效答案，已关闭自动答题");
 
-        LogInfo(AnswerLogFormatter.Format(question.Number, questionIndex, answer, question.BlankCount));
+        LogInfo(AnswerLogFormatter.Format(question.Number, questionIndex, answer,
+            question.IsMatching ? question.MatchRowCount : question.BlankCount));
 
         return await ApplyAnswerAsync(question, answer, cancellationToken);
     }
@@ -356,6 +636,27 @@ public sealed class XxtRunner
             await question.FillBlanksAsync(blanks, cancellationToken);
             return true;
         }
+        if (question.IsMatching)
+        {
+            if (!FillInBlankAnswerParser.TryParse(answer, question.MatchRowCount, out var matches))
+                return DisableAutoTest($"连线题答案格式错误或与 {question.MatchRowCount} 行不匹配，已关闭自动答题");
+
+            try
+            {
+                await question.FillMatchingAsync(matches, cancellationToken);
+            }
+            catch (PlaywrightException exception)
+            {
+                return DisableAutoTest($"连线题填写失败：{exception.Message}");
+            }
+            return true;
+        }
+
+        if (!AnswerMatcher.IsAnswerWithinOptions(
+                answer,
+                question.Answers.Select(option => option.Marker).ToArray(),
+                question.AllowsMultipleAnswers))
+            return RejectUnmatchedAnswer(question, answer);
 
         var selectedCount = 0;
         foreach (var option in question.Answers)
@@ -368,8 +669,16 @@ public sealed class XxtRunner
             selectedCount++;
         }
 
-        return selectedCount > 0 ||
-               DisableAutoTest("AI 返回的答案无法匹配任何选项，已关闭自动答题");
+        if (selectedCount == 0)
+            return RejectUnmatchedAnswer(question, answer);
+        return true;
+    }
+
+    private bool RejectUnmatchedAnswer(XxtQuestion question, string answer)
+    {
+        var options = string.Join(" | ", question.Answers.Select(option => option.Marker + "." + option.Text));
+        LogError($"AI 答案无法匹配选项：AI={answer}；选项=[{options}]");
+        return DisableAutoTest("AI 返回的答案包含不存在的选项或不符合题型，已关闭自动答题");
     }
 
     private async Task<bool> AnswerChapterAsync(XxtChapterTest chapterTest, CancellationToken cancellationToken)
@@ -387,11 +696,19 @@ public sealed class XxtRunner
         }
 
         LogInfo($"区域截图：一次识别并回答 {specs.Count} 道学习通章节测试题");
-        var image = await chapterTest.CaptureRegionAsync(cancellationToken);
-        var text = await _ocrService.RecognizeAsync(image, cancellationToken);
+        var hasListeningContext = _chapterTranscript.ToString().Contains("【课程音频本地转写】", StringComparison.Ordinal);
+        var text = hasListeningContext
+            ? await chapterTest.GetReadableQuestionTextAsync(cancellationToken)
+            : null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            var image = await chapterTest.CaptureRegionAsync(cancellationToken);
+            text = await _ocrService.RecognizeAsync(image, cancellationToken);
+        }
         if (string.IsNullOrWhiteSpace(text))
             return DisableAutoTest("章节测试区域 OCR 识别失败，已关闭自动答题");
-        var response = await _aiControlService.GetChapterAnswers(text, specs);
+        var context = _chapterTranscript.Length > 0 ? _chapterTranscript.ToString() : null;
+        var response = await _aiControlService.GetChapterAnswers(text, specs, context);
 
         cancellationToken.ThrowIfCancellationRequested();
         if (!ChapterAnswerParser.TryParse(response, specs, out var answers))
@@ -439,18 +756,7 @@ public sealed class XxtRunner
     }
 
     private bool DisableAutoTest(string message)
-    {
-        _settings.AutoTest = false;
-        LogError(message);
-        return false;
-    }
-
-    private bool DisableRandomTest(string message)
-    {
-        _settings.RandomTest = false;
-        LogError(message);
-        return false;
-    }
+        => _answering.Disable(message, LogError);
 
     private void LogInfo(string message) =>
         _logService.AddLog(LogLevel.Info, LogSource, message);

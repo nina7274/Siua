@@ -8,6 +8,6 @@ public interface ICoreService : IDisposable
 
     bool IsSessionActive { get; }
     Task<bool> LoadPlaywright(string courseUrl);
-    Task<bool> ParsePage();
+    Task<Core.ChapterResult> ParsePage();
     void StopLoginHeartbeat();
 }

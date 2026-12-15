@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Specialized;
 using System.Collections.ObjectModel;
 using System.Collections.Generic;
@@ -29,11 +29,16 @@ public partial class StartViewModel :PageBase
     [NotifyCanExecuteChangedFor(nameof(StartPix2TextCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopPix2TextCommand))]
     private bool _isStartingPix2Text;
+    [ObservableProperty] private bool _isInstallingSpeech;
+    public string SpeechEnvironmentStatus => _speechService.IsReady
+        ? "本地转写环境与模型已就绪，可直接用于听力题"
+        : "首次使用听力答题前，请先安装本地转写环境与模型（约 1.6GB）";
     private bool _mainLoopRunning = false;
     [ObservableProperty]
     private GlobalSettings _settings;
     private readonly ICoreService _coreService;
     private readonly Pix2TextService _pix2TextService;
+    private readonly SpeechTranscriptionService _speechService;
     private readonly PageNavigationService _pageNavigationService;
     private readonly Dictionary<string, string> _selectedCourseByPlatform =
         new(StringComparer.Ordinal);
@@ -59,10 +64,14 @@ public partial class StartViewModel :PageBase
         : HasConfiguredCourse
             ? "已适配 · 可以开始"
             : "已适配 · 请先添加课程地址";
+    // 仅当课程列表为空时视为首次使用，展示入门指引卡片。
+    public bool IsFirstRun => Settings.Courses.Count == 0;
+
     public string RunButtonText => IsRunning
         ? _mainLoopRunning ? "停止任务" : "正在停止"
         : "启动学习";
     public StartViewModel(GlobalSettings globalSettings,ICoreService coreService,Pix2TextService pix2TextService,
+        SpeechTranscriptionService speechService,
         PageNavigationService pageNavigationService) : base("开始", MaterialIconKind.Application, 0)
     {
         _settings = globalSettings;
@@ -73,6 +82,7 @@ public partial class StartViewModel :PageBase
             globalSettings.CurrentPlatform = _selectedPlatform;
         _coreService = coreService;
         _pix2TextService = pix2TextService;
+        _speechService = speechService;
         _pageNavigationService = pageNavigationService;
         _observedCourses = Settings.Courses;
         _observedCourses.CollectionChanged += OnCoursesChanged;
@@ -179,10 +189,10 @@ public partial class StartViewModel :PageBase
             if (!await _coreService.LoadPlaywright(courseUrl))
                 return;
 
-            while (_mainLoopRunning &&
-                   _coreService.IsSessionActive &&
-                   await _coreService.ParsePage())
+            while (_mainLoopRunning && _coreService.IsSessionActive)
             {
+                if (await _coreService.ParsePage() != Core.ChapterResult.Continue)
+                    break;
             }
         }
         finally
@@ -229,8 +239,22 @@ public partial class StartViewModel :PageBase
     [RelayCommand(CanExecute = nameof(CanManagePix2Text))]
     public async Task StopPix2Text() => await _pix2TextService.StopAsync();
 
+    [RelayCommand]
+    public async Task InstallSpeechTranscription()
+    {
+        IsInstallingSpeech = true;
+        try
+        {
+            _pageNavigationService.RequestNavigation<LogViewModel>();
+            await _speechService.InstallAsync();
+            OnPropertyChanged(nameof(SpeechEnvironmentStatus));
+        }
+        finally { IsInstallingSpeech = false; }
+    }
+
     private void OnCoursesChanged(object? sender, NotifyCollectionChangedEventArgs eventArgs)
     {
+        OnPropertyChanged(nameof(IsFirstRun));
         RefreshSelectedCourse();
         OnPropertyChanged(nameof(HasConfiguredCourse));
         OnPropertyChanged(nameof(PlatformAvailabilityText));

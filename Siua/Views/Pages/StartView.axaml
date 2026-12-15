@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -121,6 +121,32 @@
                 </StackPanel>
             </suki:GlassCard>
 
+            <suki:GlassCard CornerRadius="12" IsVisible="{Binding Settings.LastSaveError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <icons:MaterialIcon Kind="Alert" Width="19" Height="19"
+                                        Foreground="#C62828"/>
+                    <TextBlock Text="{Binding Settings.LastSaveError}" FontSize="13" TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </suki:GlassCard>
+
+            <suki:GlassCard CornerRadius="12" IsVisible="{Binding IsFirstRun}">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <icons:MaterialIcon Kind="Information" Width="19" Height="19"
+                                            Foreground="{DynamicResource SukiPrimaryColor}"/>
+                        <TextBlock Text="首次使用请看这里" FontSize="16" FontWeight="SemiBold"/>
+                    </StackPanel>
+                    <TextBlock FontSize="13" LineHeight="20" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SukiLowText}">
+        1. 先在「设置 → 课程地址」添加你进入课程后的完整网址，再回到本页选择它。
+        2. 在「设置 → 账号管理」保存学习通账号，可启用自动登录；验证码仍需手动输入。
+        3. 在「设置 → AI 设置」填入你自己的 AI 接口地址、模型与密钥，答题功能依赖它。
+        4. 答题前请在「设置」页点击「安装」Pix2Text（需联网下载，仅首次），用于识别题目。
+        5. 完成以上步骤后回到本页点「启动学习」，浏览器窗口请保持打开，不要最小化。
+                    </TextBlock>
+                </StackPanel>
+            </suki:GlassCard>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
                 <suki:GlassCard CornerRadius="12">
                     <StackPanel Spacing="11">
@@ -197,6 +223,20 @@
                         </StackPanel>
                         <ToggleButton Grid.Column="1" Classes="Switch"
                                       IsChecked="{Binding Settings.RandomTest}"/>
+                    </Grid>
+
+                    <Separator/>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel>
+                            <TextBlock Text="听力环境（首次使用先安装）" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SpeechEnvironmentStatus}" TextWrapping="Wrap"
+                                       FontSize="12" Foreground="{DynamicResource SukiLowText}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="Flat" Height="34" MinWidth="100"
+                                Content="安装" Command="{Binding InstallSpeechTranscriptionCommand}"
+                                p:ButtonExtensions.Icon="{icons:MaterialIconExt Kind=Download}"
+                                p:ButtonExtensions.ShowProgress="{Binding IsInstallingSpeech}"/>
                     </Grid>
 
                     <Separator/>

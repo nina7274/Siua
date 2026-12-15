@@ -7,6 +7,7 @@ using Microsoft.Playwright;
 using Microsoft.Win32;
 using Siua.Common;
 using Siua.Interfaces;
+using Siua.Core;
 using Siua.Core.Xxt;
 using Siua.Core.Zhs;
 
@@ -20,15 +21,17 @@ public sealed class CoreService : ICoreService
     [
         "--disable-blink-features=AutomationControlled",
         "--disable-site-isolation-trials",
-        "--no-default-browser-check"
+          "--no-default-browser-check",
+          "--remote-debugging-port=9223"
     ];
 
     private readonly ILogService _logService;
     private readonly GlobalSettings _settings;
     private readonly Pix2TextService _ocrService;
     private readonly AiControlService _aiControlService;
+    private readonly SpeechTranscriptionService _speechService;
     private IPlaywright? _playwright;
-    private IBrowser? _browser;
+    private IBrowserContext? _browserContext;
     private IPage? _page;
     private CancellationTokenSource? _loginHeartbeatCts;
     private CancellationTokenSource? _sessionCts;
@@ -46,12 +49,14 @@ public sealed class CoreService : ICoreService
         ILogService logService,
         GlobalSettings settings,
         Pix2TextService pix2TextService,
-        AiControlService aiControlService)
+        AiControlService aiControlService,
+        SpeechTranscriptionService speechService)
     {
         _logService = logService;
         _settings = settings;
         _ocrService = pix2TextService;
         _aiControlService = aiControlService;
+        _speechService = speechService;
     }
 
     public async Task<bool> LoadPlaywright(string courseUrl)
@@ -91,9 +96,15 @@ public sealed class CoreService : ICoreService
         try
         {
             _playwright = await Playwright.CreateAsync();
-            _browser = await _playwright.Chromium.LaunchAsync(CreateBrowserOptions());
-            _page = await _browser.NewPageAsync();
-            RegisterSessionEvents(_browser, _page, _sessionCts);
+            // 持久化浏览器配置：登录一次后 Cookie 跨会话保留，避免登录后重定向丢失参数。
+            var userDataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Siua", "BrowserProfile");
+            _browserContext = await _playwright.Chromium.LaunchPersistentContextAsync(userDataDir, CreateBrowserOptions());
+            _page = _browserContext.Pages.Count > 0
+                ? _browserContext.Pages[0]
+                : await _browserContext.NewPageAsync();
+            RegisterSessionEvents(_browserContext, _page, _sessionCts);
             _loginInProgress = true;
 
             if (platform == LearningPlatformCatalog.ZhiHuiShu)
@@ -161,7 +172,7 @@ public sealed class CoreService : ICoreService
 
     public bool IsSessionActive =>
         _sessionCts is { IsCancellationRequested: false } &&
-        _browser is { IsConnected: true } &&
+        _browserContext is { IsClosed: false } &&
         _page is { IsClosed: false };
 
     private async Task SubmitSavedLoginAsync(IPage page, string platform, LoginAccount account,
@@ -177,7 +188,7 @@ public sealed class CoreService : ICoreService
             await XxtLoginService.SubmitOnceAsync(page, account.Username, password, _logService, cancellationToken);
     }
 
-    public async Task<bool> ParsePage()
+    public async Task<ChapterResult> ParsePage()
     {
         return _activePlatform switch
         {
@@ -187,43 +198,46 @@ public sealed class CoreService : ICoreService
         };
     }
 
-    private bool LogUnsupportedPlatform()
+    private ChapterResult LogUnsupportedPlatform()
     {
         _logService.AddLog(LogLevel.Error, "Platform", "当前任务没有可用的平台适配器");
-        return false;
+        return ChapterResult.Failed;
     }
 
-    private async Task<bool> RunZhsAsync()
+    private async Task<ChapterResult> RunZhsAsync()
     {
         var page = _page;
         if (page is null || !IsSessionActive)
         {
-            return false;
+            return ChapterResult.Failed;
         }
 
         var entered = false;
+        var result = ChapterResult.Failed;
         try
         {
             var cancellationToken = GetSessionToken();
             await _zhsPageGate.WaitAsync(cancellationToken);
             entered = true;
-            if (!ReferenceEquals(page, _page) || !IsSessionActive) return false;
+            if (!ReferenceEquals(page, _page) || !IsSessionActive)
+                return ChapterResult.Failed;
             _zhsRunner ??= new ZhsRunner(
                 page,
                 _settings,
                 _logService,
                 _ocrService,
                 _aiControlService);
-            await _zhsRunner.RunAsync(cancellationToken);
+            result = await _zhsRunner.RunAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (!IsSessionActive)
         {
-            return false;
+            return ChapterResult.Failed;
         }
         catch (PlaywrightException exception) when (!IsSessionActive)
         {
             _logService.AddLog(LogLevel.Error, "Browser", $"浏览器连接已中断：{exception}");
             HandleSessionEnded("浏览器连接已中断，任务已终止");
+            return ChapterResult.Failed;
         }
         catch (Exception exception)
         {
@@ -231,21 +245,22 @@ public sealed class CoreService : ICoreService
                 LogLevel.Error,
                 "Zhs",
                 $"处理智慧树课程失败：{exception}");
+            return ChapterResult.Failed;
         }
         finally
         {
             if (entered) _zhsPageGate.Release();
         }
 
-        return false;
+        return result;
     }
 
-    private async Task<bool> RunXxtAsync()
+    private async Task<ChapterResult> RunXxtAsync()
     {
         var page = _page;
         if (page is null || !IsSessionActive)
         {
-            return false;
+            return ChapterResult.Failed;
         }
         try
         {
@@ -255,18 +270,19 @@ public sealed class CoreService : ICoreService
                 _settings,
                 _logService,
                 _ocrService,
-                _aiControlService);
-            return await _xxtRunner.RunAsync(cancellationToken) && IsSessionActive;
+                _aiControlService,
+                _speechService);
+            return await _xxtRunner.RunAsync(cancellationToken);
         }
         catch (OperationCanceledException) when (!IsSessionActive)
         {
-            return false;
+            return ChapterResult.Failed;
         }
         catch (PlaywrightException exception) when (!IsSessionActive)
         {
             _logService.AddLog(LogLevel.Error, "Browser", $"浏览器连接已中断：{exception}");
             HandleSessionEnded("浏览器连接已中断，任务已终止");
-            return false;
+            return ChapterResult.Failed;
         }
         catch (Exception exception)
         {
@@ -274,7 +290,7 @@ public sealed class CoreService : ICoreService
                 LogLevel.Error,
                 "Xxt",
                 $"处理学习通课程页面失败：{exception}");
-            return false;
+            return ChapterResult.Failed;
         }
     }
 
@@ -296,9 +312,9 @@ public sealed class CoreService : ICoreService
         DisposeBrowserResources();
     }
 
-    private BrowserTypeLaunchOptions CreateBrowserOptions()
+    private BrowserTypeLaunchPersistentContextOptions CreateBrowserOptions()
     {
-        var options = new BrowserTypeLaunchOptions
+        var options = new BrowserTypeLaunchPersistentContextOptions
         {
             Headless = false,
             Args = BrowserArguments
@@ -326,11 +342,11 @@ public sealed class CoreService : ICoreService
     }
 
     private void RegisterSessionEvents(
-        IBrowser browser,
+        IBrowserContext context,
         IPage page,
         CancellationTokenSource session)
     {
-        browser.Disconnected += (_, _) =>
+          context.Close += (_, _) =>
             HandleSessionEnded(session, "检测到浏览器已关闭，当前任务已终止");
         RegisterPageEvents(page, session);
     }
@@ -491,8 +507,7 @@ public sealed class CoreService : ICoreService
     {
         return _activePlatform switch
         {
-            LearningPlatformCatalog.XueXiTong => "**/mooc1.chaoxing.com/**",
-            //LearningPlatformCatalog.XueXiTong => "**/{mooc1,mooc2-ans}.chaoxing.com/**",
+            LearningPlatformCatalog.XueXiTong => "**/mooc*.chaoxing.com/**",
             _ => throw new InvalidOperationException("当前任务没有有效的平台适配器。")
         };
     }
@@ -574,7 +589,7 @@ public sealed class CoreService : ICoreService
             session?.Cancel();
             StopLoginHeartbeat();
             _page = null;
-            _browser = null;
+            _browserContext = null;
             _xxtRunner = null;
             _zhsRunner = null;
             _activePlatform = null;

@@ -69,6 +69,7 @@ public  partial class App : Application
             return gs;
         });
         services.AddSingleton<Pix2TextService>();
+        services.AddSingleton<SpeechTranscriptionService>();
         services.AddSingleton<AiControlService>();
         services.AddSingleton<ApiConnectionService>();
         services.AddSingleton<ILogService,LogService>();

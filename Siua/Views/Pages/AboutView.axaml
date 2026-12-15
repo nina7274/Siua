@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -8,41 +8,178 @@
              xmlns:vm="using:Siua.ViewModels"
              x:DataType="vm:AboutViewModel"
              x:Class="Siua.Views.Pages.AboutView">
-    <suki:GlassCard Margin="150">
-        <StackPanel Margin="30" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20">
-            <Image Source="../../Assets/siua.ico" Width="80" Height="80"/>
-            <TextBlock Text="Siua v1.1.6" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center"/>
-            <TextBlock Text="基于PlayWright的自动化学习工具" FontSize="16"  HorizontalAlignment="Center" Foreground="{DynamicResource SukiLowText}" MaxWidth="400"/>
-            <Button  Classes="Basic" HorizontalAlignment="Center" Foreground="Black" ToolTip.Tip="作者">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                    <TextBlock Text="By：zxiyx"/>
+    <UserControl.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+        </Style>
+    </UserControl.Styles>
+    <Grid>
+        <ScrollViewer>
+            <StackPanel MaxWidth="720" Margin="48,36" Spacing="28" HorizontalAlignment="Center">
+                <StackPanel Spacing="10" HorizontalAlignment="Center">
+                    <Image Source="../../Assets/siua.ico" Width="80" Height="80"/>
+                    <TextBlock Text="Siua v1.3.4.1" FontSize="21" FontFamily="Arial Rounded MT Bold"
+                               FontWeight="Normal" HorizontalAlignment="Center"/>
+                    <TextBlock Text="基于 Playwright 的自动化学习工具"
+                               FontSize="13" FontWeight="Light" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource SukiLowText}"
+                               MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
-            </Button>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="15">
-                <Button Classes="Basic">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <TextBlock Text="QiFan"/>
+
+                <suki:GlassCard CornerRadius="12">
+                    <StackPanel>
+                        <Button Classes="Basic" Command="{Binding OpenReleaseNotesCommand}"
+                                HorizontalContentAlignment="Stretch" Padding="18,14"
+                                RenderTransformOrigin="0.5,0.5"
+                                PointerPressed="OnRowPointerPressed"
+                                PointerReleased="OnRowPointerReleased"
+                                PointerExited="OnRowPointerExited">
+                            <Button.Transitions>
+                                <Transitions>
+                                    <TransformOperationsTransition Property="RenderTransform"
+                                                                  Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                                </Transitions>
+                            </Button.Transitions>
+                            <Grid ColumnDefinitions="Auto,*,18" ColumnSpacing="14"
+                                  HorizontalAlignment="Stretch">
+                                <icons:MaterialIcon Kind="Update" Width="20" Height="20"
+                                                    Foreground="{DynamicResource SukiPrimaryColor}"
+                                                    VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="本版更新" FontSize="15" FontWeight="Medium"/>
+                                    <TextBlock Text="v1.3.4.1 · 2026-12-14" FontSize="12"
+                                               FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
+                                               Foreground="{DynamicResource SukiLowText}"/>
+                                </StackPanel>
+                                <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="18" Height="18"
+                                                    Foreground="{DynamicResource SukiLowText}"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                        <Border Height="1" Background="{DynamicResource SukiLowText}" Opacity="0.12" Margin="18,0"/>
+                        <Button Classes="Basic" Command="{Binding OpenHistoryCommand}"
+                                HorizontalContentAlignment="Stretch" Padding="18,14"
+                                RenderTransformOrigin="0.5,0.5"
+                                PointerPressed="OnRowPointerPressed"
+                                PointerReleased="OnRowPointerReleased"
+                                PointerExited="OnRowPointerExited">
+                            <Button.Transitions>
+                                <Transitions>
+                                    <TransformOperationsTransition Property="RenderTransform"
+                                                                  Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                                </Transitions>
+                            </Button.Transitions>
+                            <Grid ColumnDefinitions="Auto,*,18" ColumnSpacing="14"
+                                  HorizontalAlignment="Stretch">
+                                <icons:MaterialIcon Kind="History" Width="20" Height="20"
+                                                    Foreground="{DynamicResource SukiPrimaryColor}"
+                                                    VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="更新历史" FontSize="15" FontWeight="Medium"/>
+                                    <TextBlock Text="1.1.0 – 1.3.4.1" FontSize="12"
+                                               FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
+                                               Foreground="{DynamicResource SukiLowText}"/>
+                                </StackPanel>
+                                <icons:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="18" Height="18"
+                                                    Foreground="{DynamicResource SukiLowText}"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
                     </StackPanel>
-                </Button>
-                <Button Classes="Basic">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <TextBlock Text="BiliBIli"/>
-                    </StackPanel>
-                </Button>
-                <Button Classes="Basic">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <TextBlock Text="GitHub"/>
-                    </StackPanel>
-                </Button>
+                </suki:GlassCard>
+
+                <TextBlock Text="By：zxiyx · nina优化改版" FontSize="12" FontWeight="Light"
+                           Foreground="{DynamicResource SukiLowText}" HorizontalAlignment="Center"/>
             </StackPanel>
-        </StackPanel>
-    </suki:GlassCard>
-    
-    
-    
-    
-    
-    
-    
-    
+        </ScrollViewer>
+
+        <Grid IsVisible="{Binding IsReleaseNotesOpen}">
+            <Border Background="#66000000"/>
+            <Border x:Name="ReleasePanel" MinWidth="460" MaxWidth="720" MaxHeight="640" Margin="40" CornerRadius="16"
+                    Background="#FFFFFFFF" BorderBrush="#1A000000" BorderThickness="1"
+                    ClipToBounds="True"
+                    Opacity="1" RenderTransform="scale(0.75)" RenderTransformOrigin="0.5,0.5"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border.Transitions>
+                    <Transitions>
+                        <TransformOperationsTransition Property="RenderTransform"
+                                                       Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                    </Transitions>
+                </Border.Transitions>
+                <Grid RowDefinitions="Auto,*">
+                    <Grid ColumnDefinitions="*,Auto" Margin="24,20,16,12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="本版更新" FontSize="16" FontWeight="Medium"/>
+                            <TextBlock Text="{Binding CurrentRelease.Version}" FontSize="12"
+                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
+                                       Foreground="{DynamicResource SukiLowText}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="Basic" Command="{Binding ClosePanelsCommand}"
+                                ToolTip.Tip="关闭">
+                            <icons:MaterialIcon Kind="Close" Width="18" Height="18"/>
+                        </Button>
+                    </Grid>
+                    <ScrollViewer Grid.Row="1" Margin="24,0,24,24">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{Binding CurrentRelease.Title}" FontSize="15" FontWeight="Medium"/>
+                            <TextBlock Text="{Binding CurrentRelease.Changes}" FontSize="13" LineHeight="21"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource SukiText}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Grid IsVisible="{Binding IsHistoryOpen}">
+            <Border Background="#66000000"/>
+            <Border x:Name="HistoryPanel" Width="760" Height="560" Margin="40" CornerRadius="16"
+                    Background="#FFFFFFFF" BorderBrush="#1A000000" BorderThickness="1"
+                    ClipToBounds="True"
+                    Opacity="1" RenderTransform="scale(0.75)" RenderTransformOrigin="0.5,0.5"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border.Transitions>
+                    <Transitions>
+                        <TransformOperationsTransition Property="RenderTransform"
+                                                       Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                    </Transitions>
+                </Border.Transitions>
+                <Grid RowDefinitions="Auto,*">
+                    <Grid ColumnDefinitions="*,Auto" Margin="24,20,16,12">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="更新历史" FontSize="16" FontWeight="Medium"/>
+                            <TextBlock Text="1.1.0 – 1.3.4.1" FontSize="12"
+                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"
+                                       Foreground="{DynamicResource SukiLowText}"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="Basic" Command="{Binding ClosePanelsCommand}"
+                                ToolTip.Tip="关闭">
+                            <icons:MaterialIcon Kind="Close" Width="18" Height="18"/>
+                        </Button>
+                    </Grid>
+                    <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" Margin="24,0,24,24">
+                        <ItemsControl ItemsSource="{Binding History}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VersionEntry">
+                                    <Grid ColumnDefinitions="132,*" ColumnSpacing="16" Margin="0,0,0,20">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Version}" FontSize="13"
+                                                       FontFamily="Arial Rounded MT Bold" FontWeight="Normal"/>
+                                            <TextBlock Text="{Binding Date}" FontSize="12"
+                                                       FontWeight="Light"
+                                                       Foreground="{DynamicResource SukiLowText}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium"/>
+                                            <TextBlock Text="{Binding Changes}" FontSize="12" LineHeight="19"
+                                                       TextWrapping="Wrap" Foreground="{DynamicResource SukiText}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
 </UserControl>

@@ -21,6 +21,10 @@ public sealed class ZhsRunner
     private readonly ILogService _logService;
     private readonly Pix2TextService _ocrService;
     private readonly AiControlService _aiControlService;
+    private readonly AnsweringPolicy _answering;
+
+    private bool RandomTestActive => _answering.RandomTestActive;
+    private bool AnsweringEnabled => _answering.AnsweringEnabled;
 
     public ZhsRunner(
         IPage page,
@@ -34,22 +38,23 @@ public sealed class ZhsRunner
         _logService = logService;
         _ocrService = ocrService;
         _aiControlService = aiControlService;
+        _answering = new AnsweringPolicy(settings);
     }
 
-    public async Task<bool> RunAsync(CancellationToken cancellationToken = default)
+    public async Task<ChapterResult> RunAsync(CancellationToken cancellationToken = default)
     {
         var resolver = new ZhsPageResolver(_page);
         if (!await resolver.WaitLoadingAsync(cancellationToken))
         {
             LogError("智慧树课程页面加载失败");
-            return false;
+            return ChapterResult.Failed;
         }
 
         var chapters = await resolver.ResolveChaptersAsync(cancellationToken);
         if (chapters.Count == 0)
         {
             LogError("未识别到智慧树课程章节");
-            return false;
+            return ChapterResult.Failed;
         }
 
         LogInfo("智慧树课程目录解析完成");
@@ -82,13 +87,13 @@ public sealed class ZhsRunner
                         !_page.IsClosed)
                     {
                         LogError($"智慧树小节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}");
-                        if (resolver.IsStudyVideo) return false;
+                        if (resolver.IsStudyVideo) return ChapterResult.Failed;
                     }
                 }
 
                 if (chapter.HasTest)
                 {
-                    if (!_settings.AutoTest && !_settings.RandomTest)
+                    if (!AnsweringEnabled)
                     {
                         LogInfo("跳过章节测试");
                         continue;
@@ -99,7 +104,7 @@ public sealed class ZhsRunner
                             chapter.ChapterTest!,
                             cancellationToken))
                     {
-                        return false;
+                        return ChapterResult.Failed;
                     }
                 }
             }
@@ -112,12 +117,12 @@ public sealed class ZhsRunner
                 !_page.IsClosed)
             {
                 LogError($"智慧树章节处理失败，{(resolver.IsStudyVideo ? "已停止" : "已跳过")}：{exception}");
-                if (resolver.IsStudyVideo) return false;
+                if (resolver.IsStudyVideo) return ChapterResult.Failed;
             }
         }
 
         LogInfo("智慧树课程处理完成");
-        return true;
+        return ChapterResult.Complete;
     }
 
     private async Task ProcessSectionAsync(
@@ -174,8 +179,9 @@ public sealed class ZhsRunner
                 _settings.IsMuted,
                 cancellationToken: cancellationToken))
         {
-            LogError("视频结束检测超时，已继续处理后续小节");
-            return;
+            cancellationToken.ThrowIfCancellationRequested();
+            // 与学习通同一安全标准：未确认播完就抛出，由 RunAsync 决定跳过或停止。
+            throw new TimeoutException("视频结束检测超时，未确认播放完成。");
         }
 
         LogInfo("视频播放完毕");
@@ -211,7 +217,7 @@ public sealed class ZhsRunner
 
             LogInfo($"检测到 {questionCount} 道智慧树章节测试题");
             IReadOnlyDictionary<string, IReadOnlyList<ZhsAnswerOption>>? chapterAnswers = null;
-            if (_settings.RegionScreenshot && !_settings.RandomTest)
+            if (_settings.RegionScreenshot && !RandomTestActive)
             {
                 chapterAnswers = await AnswerChapterAsync(chapterTest, examPage, questionCount, cancellationToken);
                 if (chapterAnswers is null)
@@ -257,7 +263,7 @@ public sealed class ZhsRunner
 
                 savedAnswers.Add(question.Key, await question.ReadAnswerStateAsync());
                 processedCount++;
-                if (chapterAnswers is null && !_settings.RandomTest)
+                if (chapterAnswers is null && !RandomTestActive)
                     await Task.Delay(_settings.AiAnsweringInterval, cancellationToken);
                 var hasNextQuestion = await chapterTest.MoveNextOrSaveAsync(
                     examPage,
@@ -323,7 +329,7 @@ public sealed class ZhsRunner
         int questionIndex,
         CancellationToken cancellationToken)
     {
-        if (_settings.RandomTest)
+        if (RandomTestActive)
             return await SelectRandomAnswersAsync(question, cancellationToken);
 
         await question.WaitForContentAsync(cancellationToken);
@@ -338,11 +344,20 @@ public sealed class ZhsRunner
             return DisableAutoTest("智慧树题目 OCR 识别异常，已关闭自动答题并结束刷课");
         }
 
-        var answer = await _aiControlService.GetAnswer(questionText);
+        // 与学习通同一约束：把网页真实选项交给 AI，越界答案在点击前拒绝。
+        var answer = await _aiControlService.GetAnswer(
+            questionText,
+            question.Answers.Select(option => (option.Marker, option.Text)).ToArray(),
+            question.AllowsMultipleAnswers);
         if (string.IsNullOrWhiteSpace(answer))
             return DisableAutoTest("AI 配置或回答异常，已关闭智慧树自动答题");
 
         LogInfo(AnswerLogFormatter.Format(question.Number, questionIndex, answer));
+        if (!AnswerMatcher.IsAnswerWithinOptions(
+                answer,
+                question.Answers.Select(option => option.Marker).ToArray(),
+                question.AllowsMultipleAnswers))
+            return DisableAutoTest("AI 返回的答案包含不存在的选项或不符合题型，已关闭自动答题");
         var selected = new List<ZhsAnswerOption>();
         foreach (var option in question.Answers)
         {
@@ -403,7 +418,7 @@ public sealed class ZhsRunner
             question.Answers.Count,
             question.AllowsMultipleAnswers);
         if (selectedIndexes.Count == 0)
-            return DisableRandomTest("未识别到智慧树题目选项，已关闭随机答题");
+            return DisableAutoTest("未识别到智慧树题目选项，已关闭自动答题");
 
         await question.ApplyAnswersAsync(selectedIndexes.Select(index => question.Answers[index]).ToArray(), cancellationToken);
 
@@ -412,21 +427,7 @@ public sealed class ZhsRunner
     }
 
     private bool DisableAutoTest(string message)
-    {
-        // 章节加载、切题、提交等共用流程也可能由随机答题触发。
-        if (_settings.RandomTest)
-            return DisableRandomTest(message.Replace("自动答题", "随机答题", StringComparison.Ordinal));
-        _settings.AutoTest = false;
-        LogError(message);
-        return false;
-    }
-
-    private bool DisableRandomTest(string message)
-    {
-        _settings.RandomTest = false;
-        LogError(message);
-        return false;
-    }
+        => _answering.Disable(message, LogError);
 
     private void LogInfo(string message) =>
         _logService.AddLog(LogLevel.Info, LogSource, message);

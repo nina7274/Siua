@@ -1,0 +1,21 @@
+## Build output
+bin/
+obj/
+publish/
+*.user
+*.suo
+vs/
+.vs/
+
+## Local-only artifacts
+HANDOFF.md
+*.cer
+Siua-v*-setup.exe
+.diag/
+.probe-tools/
+
+## Secrets / user data
+appsettings.*.json
+*.pfx
+*.snk
+Log/

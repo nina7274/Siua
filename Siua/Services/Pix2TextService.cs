@@ -33,11 +33,16 @@ public sealed class Pix2TextService : IDisposable
     private readonly TimeSpan _startupTimeout;
     private readonly string _installRoot;
     private bool _disposed;
+    private DateTime _lastHealthProbeUtc;
 
     private const string ServerBootstrap =
         "import sys; from pix2text.serve import start_server; " +
         "config={'total_configs':{'layout':{},'text_formula':{'languages':['en','ch_sim'],'mfd':{},'formula':{},'text':{}}},'enable_formula':True,'enable_table':False,'device':'cpu'}; " +
         "start_server(config, 'output-md-root', host=sys.argv[1], port=int(sys.argv[2]), reload=False)";
+
+    // 1x1 透明 PNG，只用来验证识别链路真实可用（200 响应），不做文字断言。
+    private static readonly byte[] HealthProbePng = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
 
     public bool IsReady { get; private set; }
     public string? ErrorMessage { get; private set; }
@@ -171,10 +176,22 @@ public sealed class Pix2TextService : IDisposable
             // 每次核实接口，不让上一次的 IsReady 掩盖已退出的进程或失效端口。
             if (await IsServiceReadyAsync(serviceUri, cancellationToken).ConfigureAwait(false))
             {
-                _process?.MarkReady();
-                IsReady = true;
-                ErrorMessage = null;
-                return true;
+                // 服务进程仍在且此前已就绪时，定期做一次真实识别探测，避免仅凭接口存活误判。
+                if (_process is { WasReady: true } &&
+                    DateTime.UtcNow - _lastHealthProbeUtc > TimeSpan.FromMinutes(5) &&
+                    !await IsRecognitionHealthyAsync(serviceUri, cancellationToken).ConfigureAwait(false))
+                {
+                    LogError("Pix2Text 接口可达但识别探测失败，正在重启服务进程...");
+                    StopManagedProcess();
+                    _lastHealthProbeUtc = default;
+                }
+                else
+                {
+                    _process?.MarkReady();
+                    IsReady = true;
+                    ErrorMessage = null;
+                    return true;
+                }
             }
             IsReady = false;
             session = _process;
@@ -373,6 +390,11 @@ public sealed class Pix2TextService : IDisposable
                 // 错误响应也可能回显题目或识别结果，不将响应正文写入日志。
                 ErrorMessage = $"HTTP {(int)response.StatusCode}";
                 LogError($"Pix2Text 识别失败：{ErrorMessage}");
+                
+                // 识别能力失效时仅看 GET / 无法发现，停掉进程让下次自动拉起干净实例。
+                IsReady = false;
+                StopManagedProcess();
+                StopForeignPix2TextService();
                 return null;
             }
 
@@ -523,6 +545,33 @@ public sealed class Pix2TextService : IDisposable
         }
     }
 
+    private async Task<bool> IsRecognitionHealthyAsync(Uri serviceUri, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent("text_formula"), "file_type");
+            form.Add(new StringContent("768"), "resized_shape");
+            form.Add(new StringContent(" $,$ "), "embed_sep");
+            form.Add(new StringContent("$$\n,\n$$"), "isolated_sep");
+            using var image = new ByteArrayContent(HealthProbePng);
+            image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(image, "image", "probe.png");
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            using var response = await _httpClient.PostAsync(
+                new Uri(serviceUri, "pix2text"), form, timeout.Token);
+            _lastHealthProbeUtc = DateTime.UtcNow;
+            return response.IsSuccessStatusCode;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static string? ExtractText(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -622,6 +671,56 @@ public sealed class Pix2TextService : IDisposable
             // 停止失败时保留归属，下一次停止仍可处理；绝不去杀占用同一端口的其他进程。
             Interlocked.CompareExchange(ref _process, session, null);
             throw;
+        }
+    }
+
+
+    // 复用外部遗留服务识别失败时，清理占用端口的 Siua Pix2Text 进程，避免一直复用坏实例。
+    private void StopForeignPix2TextService()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            var info = new ProcessStartInfo("netstat", "-ano")
+            {
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            using var netstat = Process.Start(info);
+            if (netstat is null) return;
+            var output = netstat.StandardOutput.ReadToEnd();
+            netstat.WaitForExit();
+            foreach (var line in output.Split('\n'))
+            {
+                var parts = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 5 || parts[0] != "TCP" ||
+                    parts[1] != $"127.0.0.1:{_settings.Pix2TextPort}")
+                    continue;
+                if (!int.TryParse(parts[^1], out var pid) || pid <= 0) continue;
+                KillSiuaPythonProcess(pid);
+            }
+        }
+        catch
+        {
+            // 清理失败时保留原错误，不阻断后续重启。
+        }
+    }
+
+    private static void KillSiuaPythonProcess(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            if (!process.ProcessName.Equals("python", StringComparison.OrdinalIgnoreCase)) return;
+            var path = process.MainModule?.FileName ?? string.Empty;
+            var install = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(install, StringComparison.OrdinalIgnoreCase)) return;
+            process.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // 进程可能已退出或无权访问，忽略。
         }
     }
 
