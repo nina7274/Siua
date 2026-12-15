@@ -187,6 +187,46 @@
                                   Markdown="{Binding ReleaseNotesMarkdown}"/>
           </StackPanel>
         </Border>
+
+        <!-- Local Version History -->
+        <Border Classes="tui-panel"
+                Padding="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top"
+                Margin="0,16,0,0"
+                IsVisible="{Binding HasHistory}">
+          <StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="24,16,24,14">
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="版本历史" Classes="section-title" VerticalAlignment="Center"/>
+                <TextBlock Text="独立改版的修复记录与上游里程碑" Classes="muted"/>
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="tui-divider"/>
+
+            <ItemsControl ItemsSource="{Binding History}" Margin="24,8,24,18">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VersionEntry">
+                  <Grid ColumnDefinitions="120,*" ColumnSpacing="16" Margin="0,10,0,10">
+                    <StackPanel Spacing="2" VerticalAlignment="Top">
+                      <TextBlock Text="{Binding Version}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Date}" Classes="muted" FontSize="11.5"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Changes}"
+                                 Classes="muted"
+                                 FontSize="12"
+                                 LineHeight="19"
+                                 TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
       </Grid>
     </ScrollViewer>
   </Grid>

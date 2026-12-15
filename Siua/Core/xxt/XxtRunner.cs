@@ -601,51 +601,32 @@ public sealed class XxtRunner
     }
 
     /// <summary>
-    /// 听力原文优先走本地 whisper（下载音频后离线转写，速度快）；
-    /// 本地转写不可用时回退到上游的实时字幕方案（边播边听）。
+    /// 按用户选择的方案提取听力原文：本地 Whisper（下载后离线转写）或实时字幕（边播边听）。
+    /// 选了 Whisper 但环境未安装、下载或转写失败时，回退到实时字幕，不直接停止任务。
     /// </summary>
     private async Task<bool> PrepareListeningContextAsync(
         XxtChapterTest chapterTest,
         CancellationToken cancellationToken,
         Action markLiveCaptionsUsed)
     {
-        if (RandomTestActive) return true;
+        if (RandomTestActive || !_settings.EnableListeningTranscription) return true;
 
-        if (_speechService.IsReady)
+        if (_settings.AudioRecognitionProvider == AudioRecognitionProviders.LocalWhisper)
         {
-            var sources = await chapterTest.GetAudioSourcesAsync(cancellationToken);
-            if (sources.Count == 0) return true;
-
-            foreach (var source in sources)
+            if (_speechService.IsReady)
             {
-                if (!_chapterAudioSources.Add(source)) continue;
-                if (_transcriptsByAudioUrl.TryGetValue(source, out var cachedTranscript))
-                {
-                    _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(cachedTranscript);
-                    continue;
-                }
-                LogInfo("检测到课程音频，先本地转写再回答相关题目");
-                var audio = await _speechService.DownloadAudioAsync(
-                    _page.Context.APIRequest, source, chapterTest.SourceUrl, cancellationToken);
-                if (audio is null || audio.Length == 0)
-                {
-                    return DisableAutoTest("听力音频下载失败，已关闭自动答题并停止提交");
-                }
-
-                var extension = Path.GetExtension(new Uri(source).AbsolutePath);
-                var transcript = await _speechService.TranscribeAsync(audio, extension, cancellationToken);
-                if (string.IsNullOrWhiteSpace(transcript))
-                {
-                    return DisableAutoTest("听力音频未完成本地转写，已关闭自动答题并停止提交");
-                }
-                _transcriptsByAudioUrl[source] = transcript;
-                _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(transcript);
+                var whisperResult = await PrepareWhisperContextAsync(chapterTest, cancellationToken);
+                if (whisperResult == ListeningOutcome.Done) return true;
+                if (whisperResult == ListeningOutcome.NoAudio) return true;
+                LogInfo("本地 Whisper 未能完成听力转写，回退到实时字幕方案");
             }
-            return true;
+            else
+            {
+                LogInfo("本地 Whisper 未安装，回退到实时字幕方案（可在「音频识别」页面安装）");
+            }
         }
 
-        // 本地 whisper 未安装：使用上游的实时字幕方案。
-        if (!_settings.EnableListeningTranscription || _liveCaptionsService is null) return true;
+        if (_liveCaptionsService is null) return true;
 
         var sharedAudios = await chapterTest.DiscoverSharedAudiosAsync(cancellationToken);
         if (sharedAudios.Count == 0) return true;
@@ -655,6 +636,45 @@ public sealed class XxtRunner
         markLiveCaptionsUsed();
         _chapterTranscript.AppendLine("【听力音频识别文本】").AppendLine(sharedTranscript);
         return true;
+    }
+
+    private enum ListeningOutcome { Done, NoAudio, Failed }
+
+    private async Task<ListeningOutcome> PrepareWhisperContextAsync(
+        XxtChapterTest chapterTest,
+        CancellationToken cancellationToken)
+    {
+        var sources = await chapterTest.GetAudioSourcesAsync(cancellationToken);
+        if (sources.Count == 0) return ListeningOutcome.NoAudio;
+
+        foreach (var source in sources)
+        {
+            if (!_chapterAudioSources.Add(source)) continue;
+            if (_transcriptsByAudioUrl.TryGetValue(source, out var cachedTranscript))
+            {
+                _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(cachedTranscript);
+                continue;
+            }
+            LogInfo("检测到课程音频，先本地转写再回答相关题目");
+            var audio = await _speechService.DownloadAudioAsync(
+                _page.Context.APIRequest, source, chapterTest.SourceUrl, cancellationToken);
+            if (audio is null || audio.Length == 0)
+            {
+                LogError("听力音频下载失败");
+                return ListeningOutcome.Failed;
+            }
+
+            var extension = Path.GetExtension(new Uri(source).AbsolutePath);
+            var transcript = await _speechService.TranscribeAsync(audio, extension, cancellationToken);
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                LogError("听力音频未完成本地转写");
+                return ListeningOutcome.Failed;
+            }
+            _transcriptsByAudioUrl[source] = transcript;
+            _chapterTranscript.AppendLine("【课程音频本地转写】").AppendLine(transcript);
+        }
+        return ListeningOutcome.Done;
     }
 
     private async Task<string?> CaptureTranscriptsAsync(
