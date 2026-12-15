@@ -31,6 +31,9 @@ public partial class AboutViewModel : PageBase, IDisposable
     /// <summary>本地内置的版本历史：独立改版的修复记录 + 上游里程碑。</summary>
     public IReadOnlyList<VersionEntry> History { get; } =
     [
+        Entry("1.4.0.4", "2026-12-15", "待完成测验恢复与死循环修复",
+            "打开待完成测验后必须实际识别到答题 iframe，未识别时明确停止，不再当作恢复成功。",
+            "同一章节只允许一次测验恢复，仍被平台拦截时停止，避免反复打开测验和点击下一节。"),
         Entry("1.4.0.3", "2026-12-15", "完整后台任务中心",
             "新增「后台任务」页面，分为运行中与最近任务，集中展示课程状态。",
             "支持停止当前课程、查看日志、管理定时任务和快速新建任务。",
