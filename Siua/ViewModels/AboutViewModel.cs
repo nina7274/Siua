@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Threading;
@@ -31,6 +30,10 @@ public partial class AboutViewModel : PageBase, IDisposable
     /// <summary>本地内置的版本历史：独立改版的修复记录 + 上游里程碑。</summary>
     public IReadOnlyList<VersionEntry> History { get; } =
     [
+        Entry("1.4.0.5", "2026-12-15", "答题状态与章节流程职责拆分",
+            "所有学习通测验统一经过同一处理入口；答题不可用时说明前序停用原因，未作答的测验不再进入换章流程。",
+            "同章恢复次数由独立状态组件管理，成功换章后才重置。",
+            "智慧树失败只停止本轮答题，不再写回用户的自动答题或随机答题设置。"),
         Entry("1.4.0.4", "2026-12-15", "待完成测验恢复与死循环修复",
             "打开待完成测验后必须实际识别到答题 iframe，未识别时明确停止，不再当作恢复成功。",
             "同一章节只允许一次测验恢复，仍被平台拦截时停止，避免反复打开测验和点击下一节。"),

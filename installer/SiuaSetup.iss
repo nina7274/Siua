@@ -1,11 +1,11 @@
 [Setup]
 AppName=Siua
-AppVersion=1.4.0.4
+AppVersion=1.4.0.5
 AppPublisher=zxhhi · based on zxiyx/Siua
 DefaultDirName={autopf}\Siua
 DefaultGroupName=Siua
 OutputDir=..
-OutputBaseFilename=Siua-v1.4.0.4-setup
+OutputBaseFilename=Siua-v1.4.0.5-setup
 SetupIconFile=..\Siua\Assets\siua.ico
 Compression=lzma2
 SolidCompression=yes
