@@ -377,7 +377,7 @@ public sealed class XxtPageResolver
         cancellationToken.ThrowIfCancellationRequested();
         var previousFrame = _mainFrame;
         var previousUrl = previousFrame?.Url;
-        await _page.Locator("span#dct2").EvaluateAsync("element => element.click()");
+        await _page.Locator("span#dct2").ClickAsync(new() { Timeout = 10_000 });
         _mainFrame = await WaitForStableChapterAsync(cancellationToken, 30_000, previousFrame, previousUrl);
         return _mainFrame.Url.Contains("num=1", StringComparison.OrdinalIgnoreCase);
     }
@@ -688,9 +688,7 @@ public sealed class XxtPageResolver
         }
         _logService.AddLog(LogLevel.Info, "Xxt", "准备进入下一节...");
         beforeNavigation?.Invoke();
-        // 使用 JS 触发而非 Playwright ClickAsync：后者会把位于章节底部的“下一节”按钮
-        // 滚动进视口，导致每次换章页面都被强制拉动，打断用户前台使用。
-        await nextButton.EvaluateAsync("element => element.click()").WaitAsync(cancellationToken);
+        await nextButton.ClickAsync(new LocatorClickOptions { Timeout = timeout });
         await CloseChapterNoticeAsync(cancellationToken);
 
         // 学习通通过 AJAX 替换 mainid 或只修改内容 iframe 的 src，外层 DOMContentLoaded 不会再次触发。
@@ -822,7 +820,7 @@ public sealed class XxtPageResolver
                 var nextButton = _page.Locator("div.popBottom > a.jb_btn.nextChapter").First;
                 if (await nextButton.CountAsync() > 0 && await nextButton.IsVisibleAsync())
                 {
-                    await nextButton.EvaluateAsync("element => element.click()");
+                    await nextButton.ClickAsync();
                 }
                 return;
             }
