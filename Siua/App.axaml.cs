@@ -179,6 +179,7 @@ public partial class App : Application
             .AddView<CourseEditView, CourseEditViewModel>(services)
             .AddView<AccountEditView, AccountEditViewModel>(services)
             .AddView<StartView, StartViewModel>(services)
+            .AddView<BackgroundTasksView, BackgroundTasksViewModel>(services)
             .AddView<ScheduledTasksView, ScheduledTasksViewModel>(services)
             .AddView<ScheduledTaskEditorView, ScheduledTaskEditorViewModel>(services)
             .AddView<Pix2TextView, Pix2TextViewModel>(services)
@@ -332,7 +333,7 @@ public partial class App : Application
             open.Click += (_, _) =>
             {
                 RestoreMainWindow(mainWindow);
-                provider.GetRequiredService<PageNavigationService>().RequestNavigation<StartViewModel>();
+                provider.GetRequiredService<PageNavigationService>().RequestNavigation<BackgroundTasksViewModel>();
             };
             menu.Items.Add(open);
         }

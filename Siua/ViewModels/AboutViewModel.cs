@@ -31,6 +31,10 @@ public partial class AboutViewModel : PageBase, IDisposable
     /// <summary>本地内置的版本历史：独立改版的修复记录 + 上游里程碑。</summary>
     public IReadOnlyList<VersionEntry> History { get; } =
     [
+        Entry("1.4.0.3", "2026-12-15", "完整后台任务中心",
+            "新增「后台任务」页面，分为运行中与最近任务，集中展示课程状态。",
+            "支持停止当前课程、查看日志、管理定时任务和快速新建任务。",
+            "最近任务保留本次程序运行结果；界面采用 untemplated-ui 的保功能焕新流程验证。"),
         Entry("1.4.0.2", "2026-12-15", "恢复旧版视觉节奏",
             "开始页改回选择平台、课程、登录与启动的纵向工作流，空任务队列不再占位。",
             "按钮与分段控件取消胶囊造型和装饰阴影，统一使用雅黑 UI。",
