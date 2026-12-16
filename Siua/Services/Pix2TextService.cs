@@ -61,6 +61,7 @@ public sealed class Pix2TextService : IDisposable
     private readonly TimeSpan _startupTimeout;
     private readonly string _installRoot;
     private readonly string _localToolsRoot;
+    private readonly string _runtimeRoot;
     private bool _disposed;
     private DateTime _lastHealthProbeUtc;
 
@@ -236,7 +237,8 @@ public sealed class Pix2TextService : IDisposable
     }
 
     internal Pix2TextService(GlobalSettings settings, ILogService logService,
-        Func<ProcessStartInfo, Process> processFactory, TimeSpan startupTimeout, string? installRoot = null, string? localToolsRoot = null)
+        Func<ProcessStartInfo, Process> processFactory, TimeSpan startupTimeout, string? installRoot = null, string? localToolsRoot = null,
+        string? runtimeRoot = null)
     {
         _settings = settings;
         _logService = logService;
@@ -246,6 +248,7 @@ public sealed class Pix2TextService : IDisposable
         _localToolsRoot = localToolsRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Siua", "Tools");
+        _runtimeRoot = runtimeRoot ?? _localToolsRoot;
         _httpClient = new HttpClient
         {
             Timeout = TimeSpan.FromMinutes(2)
@@ -282,8 +285,7 @@ public sealed class Pix2TextService : IDisposable
         try
         {
             cancellationToken = operation.Token;
-            var installRoot = GetInstallRoot();
-            string runtimePython = Path.Combine(installRoot, "Pix2TextRuntime", "Scripts", "python.exe");
+            string runtimePython = Path.Combine(RuntimeScriptsDirectory, "python.exe");
 
             if (component == Pix2TextInstallComponent.Uv)
             {
@@ -377,6 +379,7 @@ public sealed class Pix2TextService : IDisposable
             // 安装与启动共用锁，升级或修改运行环境前停止本软件拥有的服务进程。
             if (component != Pix2TextInstallComponent.Uv)
                 StopManagedProcess();
+            var installRoot = GetInstallRoot();
             Directory.CreateDirectory(installRoot);
             var scriptPath = Path.Combine(Path.GetTempPath(), $"Siua-Pix2Text-{Guid.NewGuid():N}.ps1");
             try
@@ -407,7 +410,7 @@ public sealed class Pix2TextService : IDisposable
                     StandardErrorEncoding = Encoding.UTF8
                 };
                 foreach (var argument in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                    scriptPath, "-InstallDirectory", installRoot, "-NoPause" })
+                    scriptPath, "-InstallDirectory", installRoot, "-RuntimeDirectory", RuntimeDirectory, "-NoPause" })
                     info.ArgumentList.Add(argument);
                 if (component != Pix2TextInstallComponent.All)
                 {
@@ -475,7 +478,7 @@ public sealed class Pix2TextService : IDisposable
                 }
 
                 ReportProgress("正在验证 Pix2Text 服务依赖…", 92, false);
-                var executable = Path.Combine(installRoot, "Pix2TextRuntime", "Scripts", "p2t.exe");
+                var executable = Path.Combine(RuntimeScriptsDirectory, "p2t.exe");
                 if (!File.Exists(executable) || !await HasServeDependenciesAsync(executable, cancellationToken).ConfigureAwait(false))
                     return InstallationFailed("安装后服务依赖验证失败，请检查日志");
                 await SaveExecutablePathAsync(executable).ConfigureAwait(false);
@@ -878,7 +881,7 @@ public sealed class Pix2TextService : IDisposable
         {
             Path.IsPathRooted(configured) ? configured : Path.Combine(AppContext.BaseDirectory, configured),
             Path.Combine(Directory.GetCurrentDirectory(), configured),
-            Path.Combine(GetInstallRoot(), "Pix2TextRuntime", "Scripts", "p2t.exe"),
+            Path.Combine(RuntimeScriptsDirectory, "p2t.exe"),
             Path.Combine(desktopDirectory, "Pix2TextRuntime", "Scripts", "p2t.exe"),
             Path.Combine(Directory.GetCurrentDirectory(), "tools", "pix2text", ".venv", "Scripts", "p2t.exe")
         };
@@ -886,6 +889,11 @@ public sealed class Pix2TextService : IDisposable
     }
 
     private string GetInstallRoot() => _installRoot;
+
+    /// <summary>运行环境根目录：始终位于用户可写目录，避免 Program Files 权限导致安装失败。</summary>
+    private string RuntimeRoot => _runtimeRoot;
+    private string RuntimeDirectory => Path.Combine(RuntimeRoot, "Pix2TextRuntime");
+    private string RuntimeScriptsDirectory => Path.Combine(RuntimeDirectory, "Scripts");
 
     private async Task SaveExecutablePathAsync(string executablePath)
     {
@@ -962,7 +970,7 @@ public sealed class Pix2TextService : IDisposable
 
     public async Task<Pix2TextEnvironmentSnapshot> InspectEnvironmentAsync(CancellationToken cancellationToken = default)
     {
-        string runtimeDirectory = Path.Combine(GetInstallRoot(), "Pix2TextRuntime");
+        string runtimeDirectory = RuntimeDirectory;
         string? executable = ResolveExecutablePath();
         string? venvRoot = executable is not null
             ? Path.GetDirectoryName(Path.GetDirectoryName(executable))
@@ -1013,7 +1021,7 @@ public sealed class Pix2TextService : IDisposable
         {
             StopManagedProcess();
             IsReady = false;
-            string runtimeDirectory = Path.Combine(GetInstallRoot(), "Pix2TextRuntime");
+            string runtimeDirectory = RuntimeDirectory;
             if (Directory.Exists(runtimeDirectory))
                 Directory.Delete(runtimeDirectory, recursive: true);
 
@@ -1082,7 +1090,7 @@ public sealed class Pix2TextService : IDisposable
         await _startLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            string cacheDir = Path.Combine(GetInstallRoot(), ".uv-cache");
+            string cacheDir = Path.Combine(RuntimeRoot, ".uv-cache");
             if (Directory.Exists(cacheDir))
                 Directory.Delete(cacheDir, recursive: true);
 
@@ -1111,7 +1119,7 @@ public sealed class Pix2TextService : IDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            string runtimeExecutable = Path.Combine(GetInstallRoot(), "Pix2TextRuntime", "Scripts", "p2t.exe");
+            string runtimeExecutable = Path.Combine(RuntimeScriptsDirectory, "p2t.exe");
             string? resolved = File.Exists(runtimeExecutable) ? runtimeExecutable : ResolveExecutablePath();
             if (resolved is not null && File.Exists(resolved))
             {
